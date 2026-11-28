@@ -153,7 +153,14 @@ class Reduce(Msg):
       (the joint rests at its last touch); a wider spread refuses, and the sequence ends aborted naming it.
     - `verify` (with or without `define`): a spread past `tolerance` refuses; with `expected` set, a mean
       more than `tolerance` from it refuses too (a hard stop that is not where the frame says).
-    WHY refuse on spread: an average hides a stop that moves, and the spread is what catches it."""
+    - `other_tag` set (a MIDPOINT define, two opposite stops): the touches under `tag` and under `other_tag` are the
+      two stops; each side's spread must stay within `tolerance`, and `define` makes the MIDPOINT of the two sides'
+      means read `define`. `span` (rad, the stops' nominal distance apart) with `span_tolerance` refuses when the
+      measured distance differs: one of the two "stops" was something else (a false stop, a cable, the other link).
+    WHY refuse on spread: an average hides a stop that moves, and the spread is what catches it.
+    WHY a midpoint (the Homing Agent track's UR5e lane, 2026-11-28): a one-sided touch reads the stop PLUS the press
+    compliance (1.04 deg on a UR5e wrist at 12 N.m); touching both stops at the same press puts the same compliance
+    on each side with opposite signs, and their midpoint cancels it (10/10 within 0.1 deg vs 0/10 one-sided)."""
 
     joint: str
     tag: str
@@ -161,6 +168,9 @@ class Reduce(Msg):
     tolerance: float = HARDSTOP_TOLERANCE_RAD
     verify: bool = False
     expected: float | None = None
+    other_tag: str | None = None
+    span: float | None = None
+    span_tolerance: float | None = None
 
     def __post_init__(self) -> None:
         set_field(self, "joint", str(self.joint))
@@ -174,6 +184,17 @@ class Reduce(Msg):
                 set_field(self, name, value)
         set_field(self, "tolerance", _positive("Reduce", "tolerance", self.tolerance))
         set_field(self, "verify", bool(self.verify))
+        if self.other_tag is not None:
+            set_field(self, "other_tag", str(self.other_tag))
+            if self.other_tag == self.tag:
+                raise ValueError("Reduce.other_tag must name the OTHER stop's touches, not tag again")
+        if (self.span is None) != (self.span_tolerance is None):
+            raise ValueError("Reduce.span and Reduce.span_tolerance go together")
+        if self.span is not None:
+            if self.other_tag is None:
+                raise ValueError("Reduce.span checks the distance between two stops: it needs other_tag")
+            set_field(self, "span", _positive("Reduce", "span", self.span))
+            set_field(self, "span_tolerance", _positive("Reduce", "span_tolerance", self.span_tolerance))
 
 
 @dataclass(frozen=True, eq=False, repr=False)

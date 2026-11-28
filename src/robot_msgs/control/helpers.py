@@ -541,6 +541,40 @@ def find_hardstop(
 
 
 @_recipe
+def find_both_hardstops(
+    joint: str,
+    first_direction: int,
+    max_vel: float,
+    max_effort: float,
+    max_travel: float | None = None,
+    *,
+    define: float | None = None,
+    span: float | None = None,
+    span_tolerance: float | None = None,
+    tolerance: float = HARDSTOP_TOLERANCE_RAD,
+    expected: float | None = None,
+    name: str = "",
+    **options: Any,
+) -> list[Primitive]:
+    """Touch `joint`'s stop in `first_direction`, then the opposite one (each a `find_hardstop`, same speed, cap and
+    `repeats`), and define the joint so the MIDPOINT of the two stops reads `define` (`Reduce.other_tag`). With
+    `span` / `span_tolerance` (rad) a measured distance between the stops off by more than `span_tolerance` refuses
+    (a false stop). `max_travel` bounds each seek, so give the full stop-to-stop range plus margin for the second.
+    WHY: a press's compliance shifts each touch by the same amount the way it pushes; the midpoint cancels it."""
+    if first_direction not in (1, -1):
+        raise ValueError(f"find_both_hardstops {joint}: first_direction must be +1 or -1, got {first_direction!r}")
+    name = name or f"find both hardstops {joint}"
+    first = find_hardstop(joint, first_direction, max_vel, max_effort, max_travel, name=f"{name} {'+' if first_direction > 0 else '-'}",
+                          tolerance=tolerance, **options)
+    second = find_hardstop(joint, -first_direction, max_vel, max_effort, max_travel,
+                           name=f"{name} {'-' if first_direction > 0 else '+'}", tolerance=tolerance, **options)
+    *body, last = second
+    midpoint = Reduce(joint, last.reduce.tag, define=define, tolerance=tolerance, expected=expected,
+                      verify=define is None, other_tag=first[-1].reduce.tag, span=span, span_tolerance=span_tolerance)
+    return first + body + [Command(last.commands, reduce=midpoint, name=last.name)]
+
+
+@_recipe
 def find_hardstop_and_hold(
     joint: str,
     direction: int,
