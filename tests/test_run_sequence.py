@@ -108,3 +108,94 @@ def test_max_seconds_ends_a_run_that_would_not_end():
     run = run_sequence(HardwareInterface(TABLE, backend=Loopback()), hold, max_seconds=0.5)
     assert run.status == "timeout"
     assert 0.5 <= run.states[-1].header.stamp <= 0.52
+
+
+# ---------------------------------------------------------------------------------------------------- pacing (2026-11-28)
+# WHY: on the real CAN 11 pendulum a read returns in ~1-2 ms, but the controller advances its clock by hw.period_s (10 ms) per tick,
+# so an unpaced loop ran every planned move ~5x fast and every Settled dwell ~5x short. A real (or wall-clock) backend is paced to
+# hw.period_s; a simulated one is not (its clock is the tick), so sim stays as fast as the CPU.
+
+
+class FakeClock:
+    """A monotonic clock that only sleep() and the backend's read cost advance."""
+
+    def __init__(self) -> None:
+        self.now, self.sleeps = 100.0, []
+
+    def __call__(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.sleeps.append(seconds)
+        self.now += seconds
+
+
+class RealLoopback(Loopback):
+    simulated = False
+
+    def __init__(self, clock: FakeClock, read_cost_s: float = 0.0015) -> None:
+        super().__init__()
+        self.clock, self.read_cost_s, self.read_at = clock, read_cost_s, []
+
+    def read(self) -> ServoState:
+        self.read_at.append(self.clock.now)
+        self.clock.now += self.read_cost_s
+        return super().read()
+
+
+def _hold_sequence(seconds: float) -> JointCommandSequence:
+    from robot_msgs.control.helpers import hold, step, wait
+
+    return JointCommandSequence(name="hold", steps=[step("hold", hold("hinge", 1.0), wait(seconds))])
+
+
+def _hw(backend) -> HardwareInterface:
+    return HardwareInterface(TABLE, backend=backend)
+
+
+def test_a_real_backend_is_read_on_its_period_grid():
+    clock = FakeClock()
+    backend = RealLoopback(clock)
+    run = run_sequence(_hw(backend), _hold_sequence(0.5), clock=clock, sleep=clock.sleep)
+    assert run.status == "done"
+    gaps = np.diff(backend.read_at)
+    assert len(gaps) >= 40 and np.allclose(gaps, PERIOD, atol=1e-9), gaps[:5]  # every read 10 ms after the last, not 1.5 ms
+    assert run.pace == {"paced": True, "period_s": PERIOD, "late": 0, "max_late_s": 0.0}
+
+
+def test_a_stalled_real_read_re_anchors_and_never_bursts():
+    clock = FakeClock()
+    backend = RealLoopback(clock)
+    stalled = {"done": False}
+    original = backend.read
+
+    def read():
+        state = original()
+        if len(backend.read_at) == 10 and not stalled["done"]:
+            stalled["done"] = True
+            clock.now += 0.05  # this read took 50 ms more (a USB hiccup)
+        return state
+
+    backend.read = read
+    run = run_sequence(_hw(backend), _hold_sequence(0.3), clock=clock, sleep=clock.sleep)
+    gaps = np.diff(backend.read_at)
+    assert gaps.min() >= PERIOD - 1e-9  # no catch-up burst after the stall
+    assert run.pace["late"] >= 1 and run.pace["max_late_s"] > 0.04
+
+
+def test_a_simulated_backend_is_never_paced():
+    clock = FakeClock()
+    backend = Loopback()
+    run = run_sequence(_hw(backend), _hold_sequence(0.5), clock=clock, sleep=clock.sleep)
+    assert run.status == "done" and clock.sleeps == [] and run.pace["paced"] is False
+
+
+def test_a_wall_clock_simulated_backend_is_paced_and_pace_overrides():
+    clock = FakeClock()
+    backend = Loopback()
+    backend.wall_clock = True  # a twin that runs in real time (a remote core): the same grid as real
+    run_sequence(_hw(backend), _hold_sequence(0.1), clock=clock, sleep=clock.sleep)
+    assert clock.sleeps and all(s > 0 for s in clock.sleeps)
+    clock2 = FakeClock()
+    run = run_sequence(_hw(RealLoopback(clock2)), _hold_sequence(0.1), pace=False, clock=clock2, sleep=clock2.sleep)
+    assert clock2.sleeps == [] and run.pace["paced"] is False
