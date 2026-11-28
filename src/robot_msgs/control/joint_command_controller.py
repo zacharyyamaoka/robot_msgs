@@ -196,6 +196,54 @@ class SampledFollower:
         ), {}
 
 
+class CommandFollower:
+    """The follower for a `ServoCommandTrajectory` (a command tape): row k on the k-th tick, every channel as recorded
+    (position, velocity, feed-forward, stiffness, damping, cap), done on its last row. No resampling: a tape recorded at the
+    loop's own period replays row for row, so a calibration's excitation tape reaches the servos exactly as planned.
+
+    WHY (Zach, Daily Note 2026-11-28): "the calibration skill should... output a joint command sequence, which we pass the joint
+    command controller... This is a classic tiered architecture." A calibration's runs vary the board's gains per run (kp scale),
+    which a JointTrajectory cannot carry; the command tape can, and this plays it inside the one JointCommandController."""
+
+    def __init__(self, trajectory: Any, max_effort: float | None = None) -> None:
+        self.trajectory = trajectory
+        self.status = "running" if len(trajectory.t) else "done"
+        self.row = 0
+        self._cap = None if max_effort is None else float(max_effort)
+
+    def tick(self, state: Any, dt: float) -> tuple[ServoCommand, Mapping[str, float]]:
+        tape, k = self.trajectory, min(self.row, len(self.trajectory.t) - 1)
+
+        def channel(values: Any) -> Any:
+            return None if values is None else np.asarray(values[k], dtype=float)
+
+        cap = channel(tape.max_effort)
+        if self._cap is not None:
+            cap = np.full(tape.n_joints, self._cap) if cap is None else np.minimum(cap, self._cap)
+        self.row += 1
+        if self.row >= len(tape.t):
+            self.status = "done"
+        return ServoCommand(
+            name=tape.joint_names,
+            position=channel(tape.positions),
+            velocity=channel(tape.velocities),
+            feedforward_effort=channel(tape.feedforward_effort),
+            stiffness=channel(tape.stiffness),
+            damping=channel(tape.damping),
+            max_effort=cap,
+        ), {}
+
+
+def default_follower(trajectory: Any, max_effort: float | None = None) -> Follower:
+    """The JointCommandController's default follower: a `ServoCommandTrajectory` plays row for row (`CommandFollower`),
+    anything else is sampled at the follow's clock (`SampledFollower`)."""
+    from robot_msgs.trajectory import ServoCommandTrajectory  # noqa: PLC0415  WHY lazy: trajectory imports control
+
+    if isinstance(trajectory, ServoCommandTrajectory):
+        return CommandFollower(trajectory, max_effort)
+    return SampledFollower(trajectory, max_effort)
+
+
 # ── one joint's drive (what its last JointCommand set) ─────────────────────────────────────────────────────────
 
 
@@ -350,7 +398,11 @@ class _Follow:
             0.0 if command.feedforward_effort is None else float(command.feedforward_effort[k])
         )
         velocity = 0.0 if command.velocity is None else float(command.velocity[k])
-        return (float(command.position[k]), velocity, feedforward, cap, math.nan, math.nan)
+        # WHY the follower's gains pass through (2026-11-28, the calibration sequence): a command tape sets the board's
+        # stiffness / damping per run; a follower that sets none (SampledFollower) still goes out at the board default (NaN)
+        stiffness = math.nan if command.stiffness is None else float(command.stiffness[k])
+        damping = math.nan if command.damping is None else float(command.damping[k])
+        return (float(command.position[k]), velocity, feedforward, cap, stiffness, damping)
 
     def text(self) -> str:
         return f"follow ({self.follower.status}, t={self.clock_s:.2f} of {float(self.trajectory.duration):.2f} s)"
@@ -1058,7 +1110,7 @@ class JointCommandController:
         *,
         slack: Mapping[str, str] | None = None,
         detector: Detector | None = None,
-        follower: Callable[[Any, float | None], Follower] = SampledFollower,
+        follower: Callable[[Any, float | None], Follower] = default_follower,
     ) -> None:
         self.joint_names = tuple(str(j) for j in joint_names)
         self._detector = detector

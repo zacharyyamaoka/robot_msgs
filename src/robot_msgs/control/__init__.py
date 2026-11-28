@@ -72,6 +72,8 @@ from robot_msgs.control.joint_command_controller import (
     JointCommandResult,
     JointCommandTick,
     SampledFollower,
+    CommandFollower,
+    default_follower,
 )
 from robot_msgs.control.primitives import (
     PRIMITIVES,
@@ -90,6 +92,8 @@ from robot_msgs.control.sequence_controller import (
     JointController,
     StepEvent,
 )
+
+from robot_msgs.control.run import SequenceRun, run_sequence
 
 # isort: split
 # WHY last: recipe is a way to WRITE helpers' primitives (short keywords, Joint, Group, text lines).
@@ -126,6 +130,10 @@ __all__ = [
     "Record",
     "Reduce",
     "SampledFollower",
+    "CommandFollower",
+    "default_follower",
+    "SequenceRun",
+    "run_sequence",
     "TravelEnd",
     "helpers",
     "MODES",
