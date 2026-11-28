@@ -280,7 +280,8 @@ def view(stream: rr.RecordingStream) -> rr.RecordingStream:
 def save(
     path: str, *messages: Msg, robot: str | Path | None = None, ghosts: bool = True,
     wrenches: Mapping[str, WrenchTrajectory] | None = None, events: Sequence[tuple[float, str]] | None = None,
-    plots: Mapping[str, Mapping[str, Mapping[str, Any]]] | None = None, **named: Msg
+    plots: Mapping[str, Mapping[str, Mapping[str, Any]]] | None = None,
+    videos: Mapping[str, Any] | None = None, **named: Msg
 ) -> str:
     """Write the messages to an ``.rrd`` file; open it with ``rerun <path>``.
 
@@ -291,12 +292,14 @@ def save(
 
     With ``robot=``, three opt-in extras (`_RobotPlan`): ``wrenches={"hand": WrenchTrajectory}`` draws each force as
     an arrow at the tool point plus a Wrench tab, ``events=[(t, "release"), ...]`` puts moments on the timeline plus an
-    Events tab, and ``plots={tab: {plot title: {series: values}}}`` adds tabs of series on the trajectory's clock."""
+    Events tab, ``plots={tab: {plot title: {series: values}}}`` adds tabs of series on the trajectory's clock, and
+    ``videos={"front": "front.mp4"}`` (or ``{"front": {"path": ..., "start_s": 0.0, "rate": 1.0}}``) adds a Video tab with
+    every camera side by side on the same playhead (see `video`)."""
     stream = rr.RecordingStream(APPLICATION_ID)
-    _extras_need_robot(robot, wrenches, events, plots)
+    _extras_need_robot(robot, wrenches, events, plots, videos)
     if robot is not None:
         traj, name, tool = _robot_inputs(messages, named)
-        plan = _robot_plan(traj, name, robot, tool, wrenches=wrenches, events=events, plots=plots)
+        plan = _robot_plan(traj, name, robot, tool, wrenches=wrenches, events=events, plots=plots, videos=videos)
         # WHY default_blueprint at save (the round's R4): sent after the data, the playhead pinned
         # at the first chunk's time; written first, the file opens paused at t = 0
         stream.save(path, default_blueprint=_robot_dashboard(plan, ghosts=ghosts))
@@ -664,6 +667,7 @@ def _(
     wrenches: Mapping[str, WrenchTrajectory] | None = None,
     events: Sequence[tuple[float, str]] | None = None,
     plots: Mapping[str, Mapping[str, Mapping[str, Any]]] | None = None,
+    videos: Mapping[str, Any] | None = None,
 ) -> None:
     """The stock series (as every Trajectory); with ``robot`` (a URDF path), also its arm (and the opt-in
     ``wrenches`` / ``events`` / ``plots`` of `save`).
@@ -675,7 +679,7 @@ def _(
     kinematics). The series are then in degrees for the URDF's revolute joints; `robot_blueprint`
     lays the recording out. Without ``robot`` nothing changes."""
     name = name or type(traj).__name__
-    _extras_need_robot(robot, wrenches, events, plots)
+    _extras_need_robot(robot, wrenches, events, plots, videos)
     if robot is None:
         if tool is not None:
             raise TypeError("tool= is the tool path of robot=: pass robot= (a URDF path) too")
@@ -686,7 +690,7 @@ def _(
     styled = [key for key, value in given.items() if value]
     if styled:
         raise TypeError(f"with robot= the URDF decides the series' units and style; drop {styled}")
-    _log_robot(traj, _robot_plan(traj, name, robot, tool, wrenches=wrenches, events=events, plots=plots), recording,
+    _log_robot(traj, _robot_plan(traj, name, robot, tool, wrenches=wrenches, events=events, plots=plots, videos=videos), recording,
                ghosts=ghosts)
 
 
@@ -1128,7 +1132,8 @@ class _RobotPlan(_JointPlan):
     def __init__(self, traj: JointTrajectory, name: str, robot: str | Path, tool: PoseTrajectory | None, *,
                  wrenches: Mapping[str, WrenchTrajectory] | None = None,
                  events: Sequence[tuple[float, str]] | None = None,
-                 plots: Mapping[str, Mapping[str, Mapping[str, Any]]] | None = None) -> None:  # fmt: skip
+                 plots: Mapping[str, Mapping[str, Mapping[str, Any]]] | None = None,
+                 videos: Mapping[str, Any] | None = None) -> None:  # fmt: skip
         import rerun.urdf as rurdf
 
         self.urdf = Path(robot).expanduser().resolve()
@@ -1195,6 +1200,7 @@ class _RobotPlan(_JointPlan):
         length = float(np.linalg.norm(np.diff(self.tool_xyz, axis=0), axis=1).sum())
         self.title = (f"{name} · {tree.name} · {self.seconds[-1]:.2f} s · {self.tool_label} path {length:.2f} m")
         self._extras(traj, wrenches, events, plots)
+        self._videos(videos)
 
     # ── the opt-in extras: wrenches (an arrow at the tool), events (the timeline), plots (more tabs) ──────────────
 
@@ -1246,6 +1252,25 @@ class _RobotPlan(_JointPlan):
         if self.events:
             self.tabs["Events"] = [_Strip("Events", ["/events"])]
 
+    def _videos(self, videos: Mapping[str, Any] | None) -> None:
+        """Each camera as (label, entity part, path, start_s, rate); a Video tab when there is one (after Events).
+
+        WHY a tab of cameras beside the arm (Zach, Daily Note 2026-11-28, on homing replays: "Right now we don't really have a
+        place for videos camera streams potetially mutliple could be helpful to show"): the arm stays on the left, and every
+        camera of the run plays on the same playhead, side by side."""
+        self.videos: list[tuple[str, str, Path, float, float]] = []
+        for label, spec in (videos or {}).items():
+            spec = spec if isinstance(spec, Mapping) else {"path": spec}
+            path = Path(spec["path"]).expanduser()
+            if not path.is_file():
+                raise FileNotFoundError(f"videos[{label!r}]: no file {path}")
+            rate = float(spec.get("rate", 1.0))
+            if not rate > 0.0:
+                raise ValueError(f"videos[{label!r}]: rate must be > 0 (timeline s per video s), got {rate}")
+            self.videos.append((str(label), _part(label), path, float(spec.get("start_s", 0.0)), rate))
+        if self.videos:
+            self.tabs["Video"] = [_Strip(label, [f"/video/{part}"]) for label, part, *_ in self.videos]
+
     def _tcp_strips(self, source: str) -> list[_Strip]:
         speed, angular = self.tcp["speed_mm_s"], self.tcp["angular_speed_deg_s"]
         peak, turn = int(np.argmax(speed)), int(np.argmax(angular))
@@ -1265,8 +1290,9 @@ def _robot_plan(traj: JointTrajectory, name: str, robot: str | Path, tool: PoseT
     return _RobotPlan(traj, name, robot, tool, **extras)
 
 
-def _extras_need_robot(robot: Any, wrenches: Any, events: Any, plots: Any) -> None:
-    given = [name for name, value in (("wrenches", wrenches), ("events", events), ("plots", plots)) if value]
+def _extras_need_robot(robot: Any, wrenches: Any, events: Any, plots: Any, videos: Any = None) -> None:
+    given = [name for name, value in (("wrenches", wrenches), ("events", events), ("plots", plots), ("videos", videos))
+             if value]
     if given and robot is None:
         raise TypeError(f"{given} are drawn with the arm: pass robot= (a URDF path) too")
 
@@ -1495,6 +1521,8 @@ def _log_extras(plan: _RobotPlan, recording: rr.RecordingStream, frame: Any) -> 
         recording.log(entity, rr.SeriesLines(names=line), _dots(line, None), static=True)
         recording.send_columns(entity, indexes=[rr.TimeColumn(TIMELINE, duration=plan.seconds)],
                                columns=rr.Scalars.columns(scalars=values))
+    for _, part_, path, start_s, rate in getattr(plan, "videos", ()):
+        video(path, part_, recording=recording, start_s=start_s, rate=rate)
     if plan.events:
         recording.send_columns("/events", indexes=[rr.TimeColumn(TIMELINE, duration=[at for at, _ in plan.events])],
                                columns=rr.TextLog.columns(text=[text for _, text in plan.events]))
@@ -1532,6 +1560,9 @@ def _tab_views(plan: _JointPlan) -> list[Any]:
                                      row_shares=[len(plan.joints) + 5, 8 * card_rows], name=name))  # fmt: skip
         elif name == "Events" and getattr(plan, "events", None):
             tabs.append(rrb.Vertical(rrb.TextLogView(origin="/events", name="Events"), name=name))
+        elif name == "Video" and getattr(plan, "videos", None):
+            screens = [rrb.Spatial2DView(origin=s.contents[0], name=s.title) for s in strips]
+            tabs.append(rrb.Grid(*screens, grid_columns=1 if len(screens) == 1 else 2, name=name))
         else:
             tabs.append(rrb.Vertical(*(plot(s) for s in strips), name=name))
     return tabs
@@ -1564,12 +1595,14 @@ def robot_blueprint(
     wrenches: Mapping[str, WrenchTrajectory] | None = None,
     events: Sequence[tuple[float, str]] | None = None,
     plots: Mapping[str, Mapping[str, Mapping[str, Any]]] | None = None,
+    videos: Mapping[str, Any] | None = None,
 ) -> Any:
     """The dashboard of ``log(traj, name, robot=robot, tool=tool)``, for a recording you make yourself
     (``stream.save(path, default_blueprint=robot_blueprint(...))``): the arm on the left half, and tabs on the right
     half: q, qd, qdd, qddd (a strip per joint in degrees with its limits), q / qd / qdd (each joint's three as % of its
     limits, under a table of the values at the playhead) and TCP. A tab whose data the message lacks is left out."""
-    plan = _robot_plan(traj, name or type(traj).__name__, robot, tool, wrenches=wrenches, events=events, plots=plots)
+    plan = _robot_plan(traj, name or type(traj).__name__, robot, tool, wrenches=wrenches, events=events, plots=plots,
+                       videos=videos)
     return _robot_dashboard(plan, ghosts=ghosts)
 
 
@@ -1761,11 +1794,13 @@ def band(
     )
 
 
-def video(path: str | Path, name: str, *, recording: rr.RecordingStream, start_s: float = 0.0) -> None:
-    """An MP4 at ``video/<name>`` on the ``t`` timeline: frame k at its own timestamp + ``start_s``.
+def video(path: str | Path, name: str, *, recording: rr.RecordingStream, start_s: float = 0.0,
+          rate: float = 1.0) -> None:
+    """An MP4 at ``video/<name>`` on the ``t`` timeline: frame k at ``start_s + rate ×`` its own timestamp.
 
     ``start_s`` is the timeline time shown at video time 0 (a camera rarely starts recording
-    exactly when the trajectory does)."""
+    exactly when the trajectory does); ``rate`` the timeline seconds per video second (4 for a
+    render sped up 4×, as bb-run/1's ``video.rate``)."""
     asset = rr.AssetVideo(path=str(path))
     entity = f"video/{_part(name)}"
     _log(recording, entity, asset, static=True)
@@ -1773,7 +1808,7 @@ def video(path: str | Path, name: str, *, recording: rr.RecordingStream, start_s
     _send(
         recording,
         entity,
-        indexes=[rr.TimeColumn(TIMELINE, duration=nanos / 1e9 + start_s)],
+        indexes=[rr.TimeColumn(TIMELINE, duration=rate * nanos / 1e9 + start_s)],
         columns=rr.VideoFrameReference.columns_nanos(nanos),
     )
 

@@ -111,3 +111,45 @@ def test_without_extras_the_dashboard_is_unchanged(tiny):
     empty = viz_rerun.robot_blueprint(traj, "plan", robot=tiny, wrenches={}, events=(), plots={})
     assert list(tabs_of(plain)) == list(tabs_of(empty)) == ["q", "qd", "qdd", "qddd", "q / qd / qdd", "TCP"]
     assert [view.name for view in views(plain.root_container)] == [view.name for view in views(empty.root_container)]
+
+
+# ── videos= (2026-11-28, the homing box's replays: "a place for videos camera streams potetially mutliple") ──────────
+
+
+def _clip(path: Path, seconds: float = 1.0, colour: str = "red") -> Path:
+    import shutil
+    import subprocess
+
+    if shutil.which("ffmpeg") is None:
+        pytest.skip("needs ffmpeg")
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", f"color=c={colour}:size=64x48:rate=10",
+                    "-t", str(seconds), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-bf", "0", str(path)], check=True)
+    return path
+
+
+def test_videos_are_a_tab_of_cameras_on_the_arms_playhead_each_at_its_start_and_rate(tiny, tmp_path):
+    traj = tiny_trajectory()
+    front, side = _clip(tmp_path / "front.mp4"), _clip(tmp_path / "side.mp4", colour="blue")
+    videos = {"front": front, "side": {"path": side, "start_s": 0.5, "rate": 4.0}}
+    path = Path(viz_rerun.save(str(tmp_path / "arm.rrd"), plan=traj, robot=tiny, videos=videos))
+    assert {"/video/front", "/video/side"} <= entities(path)
+    # frame k of a video sits at start_s + rate × its own timestamp on the t timeline (10 fps, 1 s: 0.0 ... 0.9)
+    front_t = sorted({t for t, _ in rows(path, "/video/front", "VideoFrameReference:timestamp") if t is not None})
+    side_t = sorted({t for t, _ in rows(path, "/video/side", "VideoFrameReference:timestamp") if t is not None})
+    np.testing.assert_allclose(front_t, np.arange(10) * 0.1, atol=1e-6)
+    np.testing.assert_allclose(side_t, 0.5 + 4.0 * np.arange(10) * 0.1, atol=1e-6)
+    # the dashboard: the arm stays left, a Video tab (last) holds one 2-D view per camera, named by its label
+    tabs = tabs_of(viz_rerun.robot_blueprint(traj, "plan", robot=tiny, videos=videos))
+    assert list(tabs)[-1] == "Video"
+    assert [(type(v).__name__, v.name) for v in tabs["Video"]] == [("Spatial2DView", "front"), ("Spatial2DView", "side")]
+
+
+def test_videos_need_the_arm_a_real_file_and_a_positive_rate(tiny, tmp_path):
+    traj = tiny_trajectory()
+    with pytest.raises(TypeError, match="robot="):
+        viz_rerun.save(str(tmp_path / "a.rrd"), plan=traj, videos={"front": tmp_path / "front.mp4"})
+    with pytest.raises(FileNotFoundError, match="front"):
+        viz_rerun.save(str(tmp_path / "b.rrd"), plan=traj, robot=tiny, videos={"front": tmp_path / "missing.mp4"})
+    clip = _clip(tmp_path / "front.mp4")
+    with pytest.raises(ValueError, match="rate"):
+        viz_rerun.save(str(tmp_path / "c.rrd"), plan=traj, robot=tiny, videos={"front": {"path": clip, "rate": 0}})
