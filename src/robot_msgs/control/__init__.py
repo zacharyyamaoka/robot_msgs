@@ -69,6 +69,7 @@ from robot_msgs.control.joint_command_controller import (
     FollowRequest,
     HardstopReport,
     JointCommandController,
+    ZeroReport,
     JointCommandResult,
     JointCommandTick,
     SampledFollower,
@@ -86,6 +87,7 @@ from robot_msgs.control.primitives import (
     Record,
     Reduce,
     TravelEnd,
+    ZeroCrossing,
 )
 from robot_msgs.control.sequence_controller import (
     JointCommandSequenceController,
@@ -135,6 +137,8 @@ __all__ = [
     "SequenceRun",
     "run_sequence",
     "TravelEnd",
+    "ZeroCrossing",
+    "ZeroReport",
     "helpers",
     "MODES",
     "DoneWhen",

@@ -33,6 +33,7 @@ UNMAPPED = {
     "FollowEnded",
     "Record",
     "Reduce",
+    "ZeroCrossing",
     "FailWhen",
     # robot_msgs.fiducial: aruco_msgs / fiducial_msgs / apriltag_msgs are not in rosbags' stock
     # typestore; lowering them is a follow-up, so none of these round-trip through ROS yet
@@ -148,7 +149,7 @@ MAPPED = [m for m in EXAMPLES if type(m).__name__ not in UNMAPPED]
 
 def test_catalog_is_split_into_mapped_and_unmapped():
     assert {type(m).__name__ for m in EXAMPLES if type(m).__name__ in UNMAPPED} == UNMAPPED
-    assert len(MAPPED) + 88 == len(EXAMPLES)  # +1 Transports (2026-11-28); 0.8: +1 stop/brake ServoCommand, +12 joint command primitives; +2 JointTable, Servo; +1 ServoState with truth, +1 GroundTruth
+    assert len(MAPPED) + 90 == len(EXAMPLES)  # +2 ZeroCrossing, a sampled Condition (2026-11-28); +1 Transports (2026-11-28); 0.8: +1 stop/brake ServoCommand, +12 joint command primitives; +2 JointTable, Servo; +1 ServoState with truth, +1 GroundTruth
 
 
 @pytest.mark.parametrize("msg", MAPPED, ids=lambda m: type(m).__name__)

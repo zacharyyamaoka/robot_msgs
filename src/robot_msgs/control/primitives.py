@@ -177,6 +177,53 @@ class Reduce(Msg):
 
 
 @dataclass(frozen=True, eq=False, repr=False)
+class ZeroCrossing(Msg):
+    """At the Command carrying it (as its `reduce`): `joint`'s zero from a two-way sweep under gravity, cross-checked by releases,
+    then (with `define` set) a define so that zero reads `define`. The math is `robot_msgs.control.zero_crossing`; the report lands
+    in `JointCommandResult.zeros[joint]`.
+
+    - `up`, `down`: the sample tags (`Condition(sample=Record(joint, tag))`) of a slow position-hold sweep up through the zero and
+      back down. The zero is where the MEAN of the two torque-vs-angle curves crosses zero: friction, odd in velocity, cancels.
+      `trim` (rad) is dropped at each end of each sweep, samples at or over `saturated` (N.m) are dropped, `window` (rad) is the
+      half-width of the line fitted through the crossing.
+    - `releases`: four Record tags (released above, rest above, released below, rest below), one entry per release; with
+      `agree` (rad) set, the releases' zero (a swing model, zero_crossing.release_zero) must agree with the sweep's within it, else
+      the sequence ends aborted naming the disagreement. Releases that moved under `min_swing` (rad) did not swing and are dropped.
+    WHY a primitive and not a reader beside the sequence (Zach, Daily Note 2026-11-28): a skill returns a JointCommandSequence
+    directly, and the sequence itself defines the zero, so the run's result is the homing result."""
+
+    joint: str
+    up: str
+    down: str
+    define: float | None = 0.0
+    window: float = math.radians(8.0)
+    trim: float = math.radians(3.0)
+    saturated: float = math.inf
+    releases: tuple[str, ...] = ()
+    agree: float | None = None
+    min_swing: float = math.radians(1.0)
+
+    def __post_init__(self) -> None:
+        for name in ("joint", "up", "down"):
+            set_field(self, name, str(getattr(self, name)))
+        set_field(self, "releases", tuple(str(t) for t in self.releases))
+        if self.releases and len(self.releases) != 4:
+            raise ValueError("ZeroCrossing.releases is four tags: released above, rest above, released below, rest below")
+        if self.agree is not None and not self.releases:
+            raise ValueError("ZeroCrossing.agree needs releases to cross-check against")
+        if self.define is not None:
+            set_field(self, "define", float(self.define))
+            if not math.isfinite(self.define):
+                raise ValueError("ZeroCrossing.define must be finite")
+        for name in ("window", "min_swing"):
+            set_field(self, name, _positive("ZeroCrossing", name, getattr(self, name)))
+        set_field(self, "trim", float(self.trim))
+        set_field(self, "saturated", float(self.saturated))
+        if self.agree is not None:
+            set_field(self, "agree", _positive("ZeroCrossing", "agree", self.agree))
+
+
+@dataclass(frozen=True, eq=False, repr=False)
 class FailWhen(Msg):
     """A Condition's failure: when `predicate` holds before the Condition is done, the sequence ends aborted
     with `reason`."""
@@ -202,7 +249,7 @@ class Command(Msg):
     this stretch of the recipe (see the module docstring), both metadata only."""
 
     commands: tuple[JointCommand, ...]
-    reduce: Reduce | None = None
+    reduce: Reduce | ZeroCrossing | None = None
     name: str = ""
     call: str = ""
     label: str = ""
@@ -260,6 +307,8 @@ class Condition(Msg):
       the Condition starts: 1.5 x (the longest remaining ramp ÷ its speed, a trajectory's rest, an
       `Elapsed`) + 1 s.
     - `record`: when it holds, record a joint's measured position (a touch, for `Reduce`).
+    - `sample`: every tick it waits (and the tick it holds), record the joint's (position, effort) under the tag: a curve, for
+      `ZeroCrossing` (a sweep's torque against angle).
     - `call`, `label`: metadata, as on `Command`."""
 
     until: tuple[Predicate, ...]
@@ -270,6 +319,7 @@ class Condition(Msg):
     name: str = ""
     call: str = ""
     label: str = ""
+    sample: Record | None = None
 
     def __post_init__(self) -> None:
         until = tuple(self.until) if isinstance(self.until, (list, tuple)) else (self.until,)

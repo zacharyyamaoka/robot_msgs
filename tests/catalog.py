@@ -39,6 +39,7 @@ from robot_msgs.control import (
     Reached,
     Record,
     Reduce,
+    ZeroCrossing,
     Servo,
     ServoCommand,
     ServoState,
@@ -450,6 +451,9 @@ EXAMPLES = [
     Record("j2", "touch:j2:home"),
     Reduce("j2", "touch:j2:verify", verify=True, expected=1.99, tolerance=0.002),
     FailWhen(TravelEnd("c1"), "no contact on c1"),
+    ZeroCrossing("hinge", "sweep:up", "sweep:down", define=0.0, saturated=2.91,
+                 releases=("released+", "rest+", "released-", "rest-"), agree=0.0087),
+    Condition((Settled(joints=("hinge",), speed=0.001, dwell=1.0),), sample=Record("hinge", "sweep:up"), name="sweep up"),
     JointCommandSequence(
         name="home j2 from primitives",
         max_speed=None,

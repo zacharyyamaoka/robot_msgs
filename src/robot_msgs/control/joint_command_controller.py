@@ -61,6 +61,7 @@ from robot_msgs.control.joint_command import (
     Settled,
     Stall,
 )
+from robot_msgs.control.zero_crossing import ZeroReport, release_zero, sweep_zero
 from robot_msgs.control.primitives import (
     Command,
     Condition,
@@ -68,6 +69,7 @@ from robot_msgs.control.primitives import (
     FollowEnded,
     InCollision,
     TravelEnd,
+    ZeroCrossing,
 )
 from robot_msgs.control.servo_command import ServoCommand
 from robot_msgs.std import Header
@@ -80,6 +82,8 @@ TIMEOUT_MARGIN_S = 1.0
 # WHY 3 ticks before a second stop: one stop clears a watchdog latch; a latch read within the round trip is the
 # same one (S003)
 WATCHDOG_STOP_COOLDOWN_TICKS = 3
+# WHY 0.5 deg: the grid of ZeroCrossing's first, global sine fit only (the zero itself comes from a line through the raw samples)
+ZERO_BIN_RAD = math.radians(0.5)
 
 GoalStatus = Literal["done", "aborted", "preempted", "stopped", "rejected", "faulted"]
 ControllerStatus = Literal["idle", "executing", "done", "fault"]
@@ -130,6 +134,7 @@ class JointCommandResult:
     reason: str = ""
     events: tuple[Event, ...] = ()
     hardstops: Mapping[str, HardstopReport] = field(default_factory=dict)
+    zeros: Mapping[str, ZeroReport] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -519,6 +524,8 @@ class _Run:
         self.events: list[Event] = []
         self.records: dict[str, list[float]] = {}
         self.hardstops: dict[str, HardstopReport] = {}
+        self.samples: dict[str, list[tuple[float, float]]] = {}
+        self.zeros: dict[str, ZeroReport] = {}
         self.contacts: Mapping[str, bool] = {}
         self.efforts: Mapping[str, float] = {}
         self._wait_start: float | None = None
@@ -590,6 +597,11 @@ class _Run:
                     self._end_wait()
                     continue
                 break
+            if primitive.sample is not None:
+                sampled = primitive.sample.joint
+                self.samples.setdefault(primitive.sample.tag, []).append(
+                    (measured[sampled], float(self.efforts.get(sampled, math.nan)))
+                )
             outcome = self._evaluate(primitive, measured, velocity, step_dt)
             if outcome == "done":
                 if primitive.record is not None:
@@ -682,7 +694,11 @@ class _Run:
         measured: dict[str, float],
         defines: dict[str, float],
     ) -> None:
-        if command.reduce is not None:
+        if isinstance(command.reduce, ZeroCrossing):
+            self._zero(command.reduce, measured, defines)
+            if self.status != "running":
+                return
+        elif command.reduce is not None:
             self._reduce(command, measured, defines)
             if self.status != "running":
                 return
@@ -827,6 +843,46 @@ class _Run:
             self._define(joint, reduce.define + (measured[joint] - mean), measured, defines)
             report = HardstopReport(joint, touches, mean, spread, reduce.define)
         self.hardstops[joint] = report
+
+    def _zero(self, zc: ZeroCrossing, measured: dict[str, float], defines: dict[str, float]) -> None:
+        """`ZeroCrossing`: the sweep's zero, the releases' cross-check, then the define (or refuse and abort, naming why)."""
+        joint = zc.joint
+        sweep = sweep_zero(self.samples.get(zc.up, ()), self.samples.get(zc.down, ()), trim_rad=zc.trim, bin_rad=ZERO_BIN_RAD,
+                           saturated_nm=zc.saturated, window_rad=zc.window)
+        releases: dict[str, Any] = {}
+
+        def refuse(why: str, zero: float = math.nan, gap: float = math.nan) -> None:
+            why = f"refused: {joint}'s zero: {why}"
+            self.zeros[joint] = ZeroReport(joint, zero, None, dict(sweep), dict(releases), gap, why)
+            self.abort(why)
+
+        if "refused" in sweep:
+            refuse(f"the sweep: {sweep['refused']}")
+            return
+        zero, gap = float(sweep["bottom_rad"]), math.nan
+        if zc.agree is not None:
+            above_at, above_rest, below_at, below_rest = (self.records.get(tag, []) for tag in zc.releases)
+            if len(above_at) != len(above_rest) or len(below_at) != len(below_rest):
+                refuse(f"the releases recorded {len(above_at)}/{len(above_rest)} above and {len(below_at)}/{len(below_rest)} below "
+                       "(released / rest): a release did not finish", zero)
+                return
+            rows = [(1, a, r) for a, r in zip(above_at, above_rest)] + [(-1, a, r) for a, r in zip(below_at, below_rest)]
+            releases = release_zero(rows, min_swing_rad=zc.min_swing)
+            if "refused" in releases:
+                refuse(f"the releases: {releases['refused']}", zero)
+                return
+            gap = float(releases["bottom_rad"]) - zero
+            if abs(gap) > zc.agree + 1e-12:
+                refuse(f"the releases put it {math.degrees(gap):+.3f}° from the sweep's {math.degrees(zero):+.3f}°, over the "
+                       f"{math.degrees(zc.agree):g}° agreement: something one of them cannot see (a torque offset, drag, a slipping "
+                       "encoder) is moving the other", zero, gap)
+                return
+        defined = None
+        if zc.define is not None:
+            # the joint is wherever the sequence left it; define so the measured zero reads `define`
+            self._define(joint, zc.define + (measured[joint] - zero), measured, defines)
+            defined = zc.define
+        self.zeros[joint] = ZeroReport(joint, zero, defined, dict(sweep), dict(releases), gap)
 
     # ── Conditions ─────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -999,6 +1055,7 @@ class _Run:
             self.reason if reason is None else reason,
             tuple(self.events),
             dict(self.hardstops),
+            dict(self.zeros),
         )
 
     def ending(self, joint: str, measured: float, why: str) -> Any:
