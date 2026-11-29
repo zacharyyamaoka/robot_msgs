@@ -65,6 +65,10 @@ class JointCommand(Msg):
     `hold`, `move_by` and `position` need `max_effort` (the drive's output cap, N·m or N) and may add a
     constant `feedforward_effort` (e.g. the static gravity torque at a waypoint).
 
+    Position drives (`hold`, `move_by`, `position`, `velocity`) can override `stiffness`
+    (N·m/rad or N/m) and `damping` (N·m·s/rad or N·s/m) in `JointCommandController`.
+    Each override lasts as long as that drive; `None` selects the board default for that gain.
+
     Since 0.8 (run by `JointCommandController` only):
 
     - `velocity`: a host-ramped setpoint leading at `velocity` (rad/s) under `max_effort`, no end.
@@ -90,6 +94,8 @@ class JointCommand(Msg):
     velocity: float | None = None
     trajectory: Any = None  # a JointTrajectory (Any: robot_msgs.trajectory imports control)
     via: str | None = None  # follow only: the external trajectory controller that plays it
+    stiffness: float | None = None
+    damping: float | None = None
 
     def __post_init__(self) -> None:
         set_field(self, "joint", str(self.joint))
@@ -101,6 +107,15 @@ class JointCommand(Msg):
                 set_field(self, name, float(value))
         set_field(self, "feedforward_effort", float(self.feedforward_effort))
         owner = f"JointCommand {self.joint}"
+        for name in ("stiffness", "damping"):
+            value = getattr(self, name)
+            if value is not None:
+                gain = float(value)
+                if not (math.isfinite(gain) and gain >= 0.0):
+                    raise ValueError(f"{owner}.{name} must be finite and non-negative, got {value!r}")
+                if self.mode not in ("hold", "move_by", "position", "velocity"):
+                    raise ValueError(f"{owner}.{name} requires a position drive, got {self.mode!r}")
+                set_field(self, name, gain)
         if self.via is not None:
             set_field(self, "via", str(self.via))
             if self.mode != "follow" or not self.via:
@@ -142,11 +157,22 @@ class JointCommand(Msg):
 
     @classmethod
     def hold(
-        cls, joint: str, *, max_effort: float, feedforward_effort: float = 0.0
+        cls,
+        joint: str,
+        *,
+        max_effort: float,
+        feedforward_effort: float = 0.0,
+        stiffness: float | None = None,
+        damping: float | None = None,
     ) -> JointCommand:
         """Hold `joint` where the step starts, under `max_effort`."""
         return cls(
-            joint=joint, mode="hold", max_effort=max_effort, feedforward_effort=feedforward_effort
+            joint=joint,
+            mode="hold",
+            max_effort=max_effort,
+            feedforward_effort=feedforward_effort,
+            stiffness=stiffness,
+            damping=damping,
         )
 
     @classmethod
@@ -158,6 +184,8 @@ class JointCommand(Msg):
         speed: float,
         max_effort: float,
         feedforward_effort: float = 0.0,
+        stiffness: float | None = None,
+        damping: float | None = None,
     ) -> JointCommand:
         """Ramp `joint` by `distance` from where the step starts, at `speed`, under `max_effort`."""
         return cls(
@@ -167,6 +195,8 @@ class JointCommand(Msg):
             speed=speed,
             max_effort=max_effort,
             feedforward_effort=feedforward_effort,
+            stiffness=stiffness,
+            damping=damping,
         )
 
     @classmethod
@@ -178,6 +208,8 @@ class JointCommand(Msg):
         speed: float,
         max_effort: float,
         feedforward_effort: float = 0.0,
+        stiffness: float | None = None,
+        damping: float | None = None,
     ) -> JointCommand:
         """Ramp `joint` to `position`, at `speed`, under `max_effort`."""
         return cls(
@@ -187,6 +219,8 @@ class JointCommand(Msg):
             speed=speed,
             max_effort=max_effort,
             feedforward_effort=feedforward_effort,
+            stiffness=stiffness,
+            damping=damping,
         )
 
     @classmethod

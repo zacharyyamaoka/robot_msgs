@@ -245,11 +245,23 @@ def brake(*joints: str, name: str = "") -> list[Primitive]:
 
 @_recipe
 def hold(
-    joint: str, max_effort: float, feedforward_effort: float = 0.0, *, name: str = ""
+    joint: str,
+    max_effort: float,
+    feedforward_effort: float = 0.0,
+    *,
+    stiffness: float | None = None,
+    damping: float | None = None,
+    name: str = "",
 ) -> list[Primitive]:
     """Hold `joint` where it is (its last setpoint when it was already settled there) under `max_effort`.
     Never ends: pair it with `wait` / `wait_until`, or let the next Commands run while it holds."""
-    command = JointCommand.hold(joint, max_effort=max_effort, feedforward_effort=feedforward_effort)
+    command = JointCommand.hold(
+        joint,
+        max_effort=max_effort,
+        feedforward_effort=feedforward_effort,
+        stiffness=stiffness,
+        damping=damping,
+    )
     return [Command((command,), name=name or f"hold {joint}")]
 
 
@@ -307,6 +319,8 @@ def move_to(
     max_effort: float,
     feedforward_effort: float = 0.0,
     *,
+    stiffness: float | None = None,
+    damping: float | None = None,
     tolerance: float = ONE_DEGREE,
     timeout: float | None = None,
     name: str = "",
@@ -314,7 +328,13 @@ def move_to(
     """Ramp `joint` to `position` at `max_vel`; done when Reached within `tolerance`."""
     name = name or f"move {joint} to {position:+.4f}"
     command = JointCommand.to(
-        joint, position, speed=max_vel, max_effort=max_effort, feedforward_effort=feedforward_effort
+        joint,
+        position,
+        speed=max_vel,
+        max_effort=max_effort,
+        feedforward_effort=feedforward_effort,
+        stiffness=stiffness,
+        damping=damping,
     )
     return [
         Command((command,), name=name),
@@ -330,6 +350,8 @@ def move_by(
     max_effort: float,
     feedforward_effort: float = 0.0,
     *,
+    stiffness: float | None = None,
+    damping: float | None = None,
     tolerance: float = ONE_DEGREE,
     timeout: float | None = None,
     name: str = "",
@@ -337,7 +359,13 @@ def move_by(
     """Ramp `joint` by `distance` from where it starts at `max_vel`; done when Reached within `tolerance`."""
     name = name or f"move {joint} by {distance:+.4f}"
     command = JointCommand.move_by(
-        joint, distance, speed=max_vel, max_effort=max_effort, feedforward_effort=feedforward_effort
+        joint,
+        distance,
+        speed=max_vel,
+        max_effort=max_effort,
+        feedforward_effort=feedforward_effort,
+        stiffness=stiffness,
+        damping=damping,
     )
     return [
         Command((command,), name=name),

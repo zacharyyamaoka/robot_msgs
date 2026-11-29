@@ -267,6 +267,8 @@ class _Drive:
         "effort",
         "max_effort",
         "feedforward",
+        "stiffness",
+        "damping",
         "follow",
         "frozen",
         "started",
@@ -284,6 +286,9 @@ class _Drive:
         max_effort: float = math.nan,
         feedforward: float = 0.0,
         follow: _Follow | None = None,
+        *,
+        stiffness: float = math.nan,
+        damping: float = math.nan,
     ) -> None:
         self.mode, self.setpoint, self.target, self.speed = mode, setpoint, target, speed
         self.velocity, self.effort, self.max_effort, self.feedforward = (
@@ -292,6 +297,7 @@ class _Drive:
             max_effort,
             feedforward,
         )
+        self.stiffness, self.damping = stiffness, damping
         self.follow = follow
         self.frozen = False
         self.started = False
@@ -334,15 +340,17 @@ class _Drive:
             cap = abs(self.effort) if math.isnan(self.max_effort) else self.max_effort
             return (nan, 0.0, self.effort, cap, 0.0, 0.0)
         if self.mode in ("hold", "ramp"):
-            return (self.setpoint, 0.0, self.feedforward, self.max_effort, nan, nan)
+            return (
+                self.setpoint, 0.0, self.feedforward, self.max_effort, self.stiffness, self.damping
+            )
         if self.mode == "velocity":
             return (
                 self.setpoint,
                 0.0 if self.frozen else self.velocity,
                 self.feedforward,
                 self.max_effort,
-                nan,
-                nan,
+                self.stiffness,
+                self.damping,
             )
         return (nan, 0.0, 0.0, 0.0, nan, nan)  # limp (stop / brake carry no setpoint)
 
@@ -744,18 +752,31 @@ class _Run:
         mode = command.mode
         ff = float(command.feedforward_effort)
         cap = math.nan if command.max_effort is None else float(command.max_effort)
+        # WHY gains live on the drive: waits and commands to other joints leave it running,
+        # while a replacement can return either channel to the board's default.
+        stiffness = math.nan if command.stiffness is None else command.stiffness
+        damping = math.nan if command.damping is None else command.damping
         if mode in ("limp", "stop", "brake"):
             self.drives[joint] = _Drive(mode)
         elif mode == "hold":
             here = self._start_of(joint, measured)
-            self.drives[joint] = _Drive("hold", here, here, max_effort=cap, feedforward=ff)
+            self.drives[joint] = _Drive(
+                "hold", here, here, max_effort=cap, feedforward=ff, stiffness=stiffness, damping=damping
+            )
         elif mode in ("position", "move_by"):
             start = self._start_of(joint, measured)
             target = (
                 float(command.position) if mode == "position" else start + float(command.distance)
             )
             self.drives[joint] = _Drive(
-                "ramp", start, target, float(command.speed), max_effort=cap, feedforward=ff
+                "ramp",
+                start,
+                target,
+                float(command.speed),
+                max_effort=cap,
+                feedforward=ff,
+                stiffness=stiffness,
+                damping=damping,
             )
         elif mode == "velocity":
             start = self._start_of(joint, measured)
@@ -766,6 +787,8 @@ class _Run:
                 velocity=float(command.velocity),
                 max_effort=cap,
                 feedforward=ff,
+                stiffness=stiffness,
+                damping=damping,
             )
             drive.started = True
             self.drives[joint] = drive
@@ -801,6 +824,8 @@ class _Run:
                     previous.setpoint,
                     max_effort=previous.max_effort,
                     feedforward=previous.feedforward,
+                    stiffness=previous.stiffness,
+                    damping=previous.damping,
                 )
             else:
                 here = value - shift
@@ -1109,7 +1134,9 @@ class _Run:
             return _HeldAt(
                 measured, math.nan if drive.follow.cap is None else drive.follow.cap, 0.0, why
             )
-        return _HeldAt(measured, drive.max_effort, drive.feedforward, why)
+        return _HeldAt(
+            measured, drive.max_effort, drive.feedforward, why, drive.stiffness, drive.damping
+        )
 
     def lent(self, writers: Mapping[str, Any]) -> list[FollowRequest]:
         """The follows this sequence has lent out, on the joints it still writes."""
@@ -1154,6 +1181,8 @@ class _HeldAt:
     max_effort: float
     feedforward: float
     why: str
+    stiffness: float = math.nan
+    damping: float = math.nan
 
     def as_drive(self) -> _Drive:
         return _Drive(
@@ -1162,6 +1191,8 @@ class _HeldAt:
             self.position,
             max_effort=self.max_effort,
             feedforward=self.feedforward,
+            stiffness=self.stiffness,
+            damping=self.damping,
         )
 
 
@@ -1442,6 +1473,7 @@ class JointCommandController:
                     writer.max_effort,
                     writer.feedforward,
                 )
+                stiffness[i], damping[i] = writer.stiffness, writer.damping
                 intents[joint] = f"hold ({writer.why})"
             elif isinstance(writer, _Latched):
                 mode = "position" if writer.mode == "limp" else writer.mode
