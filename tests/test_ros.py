@@ -35,6 +35,11 @@ UNMAPPED = {
     "Reduce",
     "ZeroCrossing",
     "FailWhen",
+    "Drift",
+    "Ringing",
+    "TrackingError",
+    "Above",
+    "Below",
     # robot_msgs.fiducial: aruco_msgs / fiducial_msgs / apriltag_msgs are not in rosbags' stock
     # typestore; lowering them is a follow-up, so none of these round-trip through ROS yet
     "FiducialDetection",
