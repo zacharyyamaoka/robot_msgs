@@ -236,6 +236,11 @@ script("""
 
 Every message: `==` and `hash` by value, a short `repr`, `replace(...)`, `to_dict()` /
 `from_dict()`, `save(path)` / `load(path)` (`.json` or `.npz`), `save_npz` / `load_npz`, pickling.
+A stored key that is not a field is refused with `UnknownFieldsError` (it names the key, the type
+and its fields), at any depth, so a renamed or misspelt key never silently reads as the default.
+Every decoder takes `unknown="drop"` (ignore such keys) or `unknown="keep"` (hold them:
+`robot_msgs.unknown_fields(msg)` shows them and `to_dict` / `save` write them back);
+`with robot_msgs.unknown_policy("drop"):` sets it for a block.
 `robot_msgs.adopt(array)` hands a numpy array over without a copy (a view of a received buffer).
 
 ## Conventions

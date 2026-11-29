@@ -104,6 +104,12 @@ class JointState(Msg):
 - `Msg` gives every message: array-aware `==` and `hash`, a compact `repr` (big arrays print as
   `float64[500×6]`), `replace(**changes)`, `to_dict()` / `from_dict()` (JSON-safe, lossless,
   `"_type": "geometry/Pose"`), and `save_npz` / `load_npz` for compact files.
+- Decoding is strict about keys (0.10): a key that is not a field raises `UnknownFieldsError`
+  unless the reader passes `unknown="drop"` or `unknown="keep"`. WHY: stored data must render
+  truthfully; a renamed field used to vanish into its default. `"keep"` follows protobuf's
+  unknown-field rule: the keys ride on the message outside its fields (`unknown_fields(msg)`),
+  out of `==` / `hash`, and `to_dict` writes them back, so an older reader re-saving a newer
+  file loses nothing.
 - `robot_msgs.allclose(a, b)` compares messages approximately.
 
 ## Packages and their v1 types

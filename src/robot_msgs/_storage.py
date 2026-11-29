@@ -31,12 +31,13 @@ import json
 import os
 import tempfile
 from collections.abc import Mapping
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
-from robot_msgs._core import _REGISTRY, Msg, from_dict, to_dict
+from robot_msgs._core import _REGISTRY, Msg, from_dict, to_dict, unknown_policy
 
 SUFFIXES = (".json", ".npz")
 _MSG_KEY = "__msg__"  # WHY this name: save_npz already writes it, so its files load here too
@@ -73,7 +74,7 @@ def _encode(objs: Any, arrays: dict[str, np.ndarray] | None) -> dict[str, Any]:
 def _decode(tree: Mapping[str, Any], arrays: Mapping[str, np.ndarray] | None) -> Any:
     kind = tree.get(_BUNDLE)
     if kind is None:
-        return from_dict(tree, arrays=arrays)
+        return from_dict(tree, arrays=arrays)  # WHY no unknown=: the caller's unknown_policy holds
     items = tree["items"]
     if kind == "dict":
         return {key: _decode(value, arrays) for key, value in items.items()}
@@ -148,13 +149,20 @@ def save(objs: Any, path: str | os.PathLike[str]) -> Path:
     return target
 
 
-def load(path: str | os.PathLike[str]) -> Any:
-    """What `save` wrote: the message, or the list / tuple / dict of messages, as it was."""
+def load(path: str | os.PathLike[str], *, unknown: str | None = None) -> Any:
+    """What `save` wrote: the message, or the list / tuple / dict of messages, as it was.
+
+    A stored key that is not a field raises `UnknownFieldsError` unless ``unknown="drop"`` or
+    ``"keep"`` (`robot_msgs.from_dict`); the choice applies to every message in a bundle.
+    """
     tree, arrays = _read(resolve(path))
-    return _decode(tree, arrays)
+    with unknown_policy(unknown) if unknown is not None else nullcontext():
+        return _decode(tree, arrays)
 
 
-def load_message(cls: type[Msg], path: str | os.PathLike[str]) -> Msg:
+def load_message(
+    cls: type[Msg], path: str | os.PathLike[str], *, unknown: str | None = None
+) -> Msg:
     """`Type.load(path)`: one message, checked to be a `cls` before it is decoded."""
     target = resolve(path)
     tree, arrays = _read(target)
@@ -168,4 +176,4 @@ def load_message(cls: type[Msg], path: str | os.PathLike[str]) -> Msg:
         raise TypeError(f"{target} names no known message type ({tree.get('_type')!r})")
     if not issubclass(found, cls):
         raise TypeError(f"{target} holds a {found.type_name}, not a {cls.type_name}")
-    return from_dict(tree, arrays=arrays)
+    return from_dict(tree, arrays=arrays, unknown=unknown)

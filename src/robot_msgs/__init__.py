@@ -36,7 +36,9 @@ from robot_msgs import (
     vision,
 )
 from robot_msgs._core import (
+    UNKNOWN_POLICIES,
     Msg,
+    UnknownFieldsError,
     adopt,
     allclose,
     from_dict,
@@ -44,10 +46,12 @@ from robot_msgs._core import (
     message_types,
     save_npz,
     to_dict,
+    unknown_fields,
+    unknown_policy,
 )
 from robot_msgs._storage import load, save
 
-__version__ = "0.9.0"
+__version__ = "0.10.0"
 
 __all__ = [
     "behavior",
@@ -56,6 +60,8 @@ __all__ = [
     "coverage",
     "fiducial",
     "Msg",
+    "UNKNOWN_POLICIES",
+    "UnknownFieldsError",
     "adopt",
     "allclose",
     "from_dict",
@@ -73,6 +79,8 @@ __all__ = [
     "space",
     "std",
     "to_dict",
+    "unknown_fields",
+    "unknown_policy",
     "trajectory",
     "vision",
 ]

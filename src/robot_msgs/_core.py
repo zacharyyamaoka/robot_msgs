@@ -13,7 +13,9 @@ import math
 import types
 import typing
 import weakref
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any, ClassVar, TypeVar
 
 import numpy as np
@@ -189,8 +191,10 @@ class Msg:
         return to_dict(self)
 
     @classmethod
-    def from_dict(cls: type[M], data: Mapping[str, Any]) -> M:
-        return from_dict(data, cls)
+    def from_dict(cls: type[M], data: Mapping[str, Any], *, unknown: str | None = None) -> M:
+        """Decode `to_dict`'s output. A key that is not a field raises `UnknownFieldsError`
+        unless ``unknown="drop"`` or ``"keep"`` (see `robot_msgs.from_dict`)."""
+        return from_dict(data, cls, unknown=unknown)
 
     # WHY methods (Zach, 2026-11-26: "I like how simple and clear it is to read"):
     # ``state.save("arm")`` / ``state = RobotState.load("arm")``. Rules in robot_msgs._storage.
@@ -206,15 +210,16 @@ class Msg:
         return save(self, path)
 
     @classmethod
-    def load(cls: type[M], path: Any) -> M:
+    def load(cls: type[M], path: Any, *, unknown: str | None = None) -> M:
         """The message saved at `path` (same suffix rule as `save`).
 
         ``JointState.load(p)`` raises `TypeError` when the file holds another type;
-        ``Msg.load(p)`` returns whatever type the file names.
+        ``Msg.load(p)`` returns whatever type the file names. A stored key that is not a field
+        raises `UnknownFieldsError` unless ``unknown="drop"`` or ``"keep"``.
         """
         from robot_msgs._storage import load_message
 
-        return load_message(cls, path)  # type: ignore[return-value]
+        return load_message(cls, path, unknown=unknown)  # type: ignore[return-value]
 
     # WHY methods on the base (Zach, 2026-11-11): "type.show() and a visualisation just shows up".
     # Both import lazily, so the core stays numpy-only; the work lives in robot_msgs.viz.
@@ -352,6 +357,10 @@ def to_dict(msg: Msg, *, arrays: dict[str, np.ndarray] | None = None) -> dict[st
     out: dict[str, Any] = {"_type": msg.type_name}
     for f in dataclasses.fields(msg):  # type: ignore[arg-type]
         out[f.name] = _encode(getattr(msg, f.name), arrays)
+    # WHY re-emit what `unknown="keep"` held (protobuf's unknown-field rule): an older reader that
+    # loads a newer file and saves it again must not lose the fields it does not know.
+    for key, value in unknown_fields(msg).items():
+        out.setdefault(key, _encode(value, arrays))
     return out
 
 
@@ -380,25 +389,132 @@ def _encode(value: Any, arrays: dict[str, np.ndarray] | None) -> Any:
     return value
 
 
+# ── unknown keys ─────────────────────────────────────────────────────────────
+#
+# WHY refuse by default (Zach: "render stored properties truthfully, never silently normalise or
+# drop"; vault "Versioned Deployments ... 5 Proposals (2026-11-29)", P5): `from_dict` used to skip
+# any key that was not a field, so a renamed or misspelt key in an Episode, a recording or a JSON
+# config vanished and its field read the default, with no error. Now the reader says what it wants:
+#
+# - ``"error"`` (default): raise `UnknownFieldsError`, naming the keys, the type and its fields.
+# - ``"drop"``: the old behaviour, on purpose (a reader that knowingly reads a newer writer).
+# - ``"keep"``: decode the known fields and hold the rest on the message, outside its dataclass
+#   fields: `unknown_fields(msg)` shows them and `to_dict` writes them back, so load-then-save
+#   keeps them. They take no part in ``==``, ``hash`` or validation, and `replace()` makes a new
+#   message without them. WHY not a ``_extra`` field on every type: a field would change every
+#   type's signature, repr, equality and wire layout for data the type does not define.
+
+UNKNOWN_POLICIES = ("error", "drop", "keep")
+_UNKNOWN_ATTR = "_robot_msgs_unknown_fields"
+# WHY a context variable: messages decoded inside a constructor (`Tolerances` groups,
+# `Condition.record`) call `from_dict` from `__post_init__`, which has no `unknown=` argument; they
+# follow the outermost call's policy.
+_unknown_policy: ContextVar[str] = ContextVar("robot_msgs_unknown_policy", default="error")
+
+
+class UnknownFieldsError(ValueError):
+    """Stored data holds keys that are not fields of the type it names.
+
+    A `ValueError`, so code that already caught a bad decode still does.
+    """
+
+    def __init__(
+        self, type_name: str, keys: tuple[str, ...], known: tuple[str, ...], where: str = ""
+    ) -> None:
+        self.type_name = type_name
+        self.keys = keys
+        self.known = known
+        self.where = where
+        super().__init__(type_name, keys, known, where)
+
+    def at(self, field_name: str) -> UnknownFieldsError:
+        """The same error, located one field further out."""
+        where = f"{field_name}.{self.where}" if self.where else field_name
+        return UnknownFieldsError(self.type_name, self.keys, self.known, where)
+
+    def __str__(self) -> str:
+        place = f" at {self.where!r}" if self.where else ""
+        return (
+            f"{self.type_name}{place} has no field {', '.join(map(repr, self.keys))}; its fields "
+            f"are {', '.join(self.known)}. A renamed or misspelt key would read as the default, so "
+            "it is refused: rename it, or pass unknown='keep' (hold it, inspect with "
+            "robot_msgs.unknown_fields) or unknown='drop' (ignore it)."
+        )
+
+
+def _check_policy(unknown: str) -> str:
+    if unknown not in UNKNOWN_POLICIES:
+        raise ValueError(f"unknown= takes one of {UNKNOWN_POLICIES}, got {unknown!r}")
+    return unknown
+
+
+@contextmanager
+def unknown_policy(unknown: str) -> Iterator[None]:
+    """Decode with this ``unknown=`` policy inside the block, for readers several calls away from
+    `from_dict` (a library's own loader). An explicit ``unknown=`` argument still wins."""
+    token = _unknown_policy.set(_check_policy(unknown))
+    try:
+        yield
+    finally:
+        _unknown_policy.reset(token)
+
+
+def unknown_fields(msg: Msg) -> Mapping[str, Any]:
+    """The keys `from_dict(..., unknown="keep")` found beside `msg`'s fields; empty otherwise."""
+    return getattr(msg, _UNKNOWN_ATTR, None) or FrozenDict()
+
+
 def from_dict(
     data: Mapping[str, Any],
     cls: type[M] | None = None,
     *,
     arrays: Mapping[str, np.ndarray] | None = None,
+    unknown: str | None = None,
 ) -> M:
-    """Decode what `to_dict` produced. `cls` defaults to the class named by ``"_type"``."""
+    """Decode what `to_dict` produced. `cls` defaults to the class named by ``"_type"``.
+
+    A key that is not a field of the type raises `UnknownFieldsError`, at any depth; ``unknown=``
+    ``"drop"`` ignores such keys and ``"keep"`` holds them (`unknown_fields`). Default: the
+    enclosing `unknown_policy`, else ``"error"``.
+    """
+    if unknown is None:
+        return _from_dict(data, cls, arrays)
+    with unknown_policy(unknown):
+        return _from_dict(data, cls, arrays)
+
+
+def _from_dict(
+    data: Mapping[str, Any], cls: type[M] | None, arrays: Mapping[str, np.ndarray] | None
+) -> M:
     target = _REGISTRY[data["_type"]] if "_type" in data else cls
     if target is None:
         raise ValueError("from_dict needs a class or a '_type' key")
     if cls is not None and not issubclass(target, cls):
         raise TypeError(f"{data.get('_type')} is not a {cls.__name__}")
+    fields = dataclasses.fields(target)  # type: ignore[arg-type]
+    known = {f.name for f in fields}
+    # WHY "_type" is not an unknown key: it is the envelope, written by every `to_dict`.
+    extra = [key for key in data if key != "_type" and key not in known]
+    policy = _unknown_policy.get()
+    if extra and policy == "error":
+        raise UnknownFieldsError(
+            target.type_name, tuple(map(str, extra)), tuple(f.name for f in fields)
+        )
     hints = typing.get_type_hints(target)
-    kwargs = {
-        f.name: _decode(data[f.name], hints[f.name], arrays)
-        for f in dataclasses.fields(target)  # type: ignore[arg-type]
-        if f.init and f.name in data
-    }
-    return target(**kwargs)  # type: ignore[return-value]
+    kwargs = {}
+    for f in fields:
+        # WHY a non-init field is skipped, not refused: `to_dict` writes every field, and one the
+        # constructor derives is recomputed from the others.
+        if f.init and f.name in data:
+            try:
+                kwargs[f.name] = _decode(data[f.name], hints[f.name], arrays)
+            except UnknownFieldsError as error:
+                raise error.at(f.name) from None
+    msg = target(**kwargs)
+    if extra and policy == "keep":
+        held = FrozenDict({key: _decode(data[key], Any, arrays) for key in extra})
+        object.__setattr__(msg, _UNKNOWN_ATTR, held)
+    return msg  # type: ignore[return-value]
 
 
 def _decode(value: Any, hint: Any, arrays: Mapping[str, np.ndarray] | None) -> Any:
@@ -450,11 +566,11 @@ def save_npz(msg: Msg, path: Any) -> None:
     np.savez(path, __msg__=np.array(json.dumps(tree)), **arrays)
 
 
-def load_npz(path: Any) -> Msg:
+def load_npz(path: Any, *, unknown: str | None = None) -> Msg:
     with np.load(path, allow_pickle=False) as archive:
         tree = json.loads(str(archive["__msg__"]))
         arrays = {k: archive[k] for k in archive.files if k != "__msg__"}
-    return from_dict(tree, arrays=arrays)
+    return from_dict(tree, arrays=arrays, unknown=unknown)
 
 
 def message_types() -> dict[str, type[Msg]]:
