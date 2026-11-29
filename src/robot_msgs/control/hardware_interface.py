@@ -29,17 +29,31 @@ a script needs nothing but this.
 - The HardwareInterface maps both ways through the table and enforces one rule: a backend that is not `simulated` never hands a
   `GroundTruth` upward (`ServoState.truth` is `None` on real, always), so a test that asserts on truth cannot pass on
   real by accident.
+- Beside `read` / `write`, every interface answers the standard channels of like_keras CONTRACT §8, by the same names on every
+  backend, so a script, a camera and a servo are read in the same places: `status()` (the lifecycle mode: initialization /
+  operational / maintenance / offline), `diagnostics()` (a `DiagnosticRecord`), `metrics()` (a `Metrics`), `logs()` (the
+  `LogRecord`s it emitted), and `settings()` / `configure(**values)` (describe -> validate -> set -> read back). A backend may
+  answer any of them itself (a `status()`, `diagnostics()`, `settings()` or `configure()` method: device-level content such as
+  a board's fault); else the interface answers from what it saw (interface-level). They never change what `read` / `write` do.
 """
 
 from __future__ import annotations
 
+import collections
+import dataclasses
+import logging
+import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
+from dataclass_values import Value, meta, plain
+
 from robot_msgs.control.joint_table import JointTable
 from robot_msgs.control.servo_command import ServoCommand
 from robot_msgs.control.servo_state import ServoState
+from robot_msgs.std import DiagnosticRecord, Header, LogRecord, Metrics
+from robot_msgs.std.diagnostic_record import MODES
 
 if TYPE_CHECKING:
     from robot_msgs.robot import RobotConfig
@@ -73,6 +87,10 @@ class BackendConfig(Protocol):
     every copy shares, the twin the calibrated values of this copy; a backend composes the two, never edits the description."""
 
     def build(self, rd: Any, config: RobotConfig, parameters: Any = None) -> HardwareBackend: ...
+
+
+# WHY bounded: a long-running core logs for days; the channel is a tail of recent events, not a recording (like_keras records).
+LOG_RECORDS_KEPT = 1000
 
 
 class BackendUnavailable(RuntimeError):
@@ -149,6 +167,14 @@ class HardwareInterface:
         self.backend_config: BackendConfig | None = None
         self.config: RobotConfig | None = None
         self.parameters: Any = None
+        # the standard channels' bookkeeping (status / diagnostics / metrics / logs); read() / write() only count
+        self._opened = time.monotonic()
+        self._closed = self._configuring = False
+        self._fault: tuple[str, BaseException] | None = None
+        self._counts = {"reads": 0, "writes": 0, "read_errors": 0, "write_errors": 0, "configures": 0}
+        self._seconds = {"read": [0.0, 0.0], "write": [0.0, 0.0]}  # [last, total]
+        self._logs: collections.deque[LogRecord] = collections.deque(maxlen=LOG_RECORDS_KEPT)
+        self._log(logging.INFO, f"opened on {self.backend_name}")
 
     @classmethod
     def from_robot_description(
@@ -199,6 +225,9 @@ class HardwareInterface:
         hw = cls(config.joints, backend=built)
         hw.name, hw.backend_name = config.name, type(backend).__name__
         hw.description, hw.backend_config, hw.config, hw.parameters = rd, backend, config, parameters
+        # WHY re-path: __init__'s "opened" record was written before the copy's name was known
+        hw._logs = collections.deque((r.replace(path=hw.path) for r in hw._logs), maxlen=LOG_RECORDS_KEPT)
+        hw._log(logging.INFO, f"connected to {getattr(rd, 'name', type(rd).__name__)!r} as {config.name!r} on {backend!r}")
         return hw
 
     @property
@@ -215,7 +244,13 @@ class HardwareInterface:
 
     def read(self) -> ServoState:
         """The backend's newest sample, joint-named and in the joint frame; `truth` only when simulated."""
-        state = self.joints.to_joints(self.backend.read())
+        started = time.perf_counter()
+        try:
+            state = self.joints.to_joints(self.backend.read())
+        except Exception as error:
+            self._failed("read", error)
+            raise
+        self._done("read", started)
         if not self.simulated and state.truth is not None:
             # WHY strip, not raise: the guarantee is about what a caller sees, and a real driver that copies a field
             # through must not stop the arm. The test suite pins that it is stripped.
@@ -232,13 +267,177 @@ class HardwareInterface:
                 servo_defines[self.joints.key(joint)] = servo.sign * (
                     float(value) - servo.offset_rad
                 )
-        return self.backend.write(self.joints.to_servos(command), servo_defines)
+        started = time.perf_counter()
+        try:
+            result = self.backend.write(self.joints.to_servos(command), servo_defines)
+        except Exception as error:
+            self._failed("write", error)
+            raise
+        self._done("write", started)
+        return result
 
     def close(self) -> None:
         """Close the backend when it has a `close()`."""
+        if not self._closed:
+            self._closed = True
+            self._log(logging.INFO, "closed")
         close = getattr(self.backend, "close", None)
         if callable(close):
             close()
+
+    # ------------------------------------------------------------ the standard channels (like_keras CONTRACT §8)
+
+    @property
+    def path(self) -> str:
+        """What the channels' records name as their `path`: the robot copy's name, else the backend's."""
+        return self.name or self.backend_name
+
+    def status(self) -> str:
+        """The lifecycle mode (`DiagnosticRecord.mode`): ``"offline"`` once closed, ``"maintenance"`` while `configure` runs,
+        else the backend's own `status()` when it has one, else ``"initialization"`` until the first read answered and
+        ``"operational"`` after. WHY the first read and not the build: a backend that builds but never answers is not up
+        (ros2_control: a component is active only once it exchanges data)."""
+        if self._closed:
+            return "offline"
+        if self._configuring:
+            return "maintenance"
+        hook = getattr(self.backend, "status", None)
+        if callable(hook):
+            mode = str(hook())
+            if mode not in MODES:
+                raise ValueError(f"{type(self.backend).__name__}.status() returned {mode!r}, not one of {MODES}")
+            return mode
+        return "operational" if self._counts["reads"] else "initialization"
+
+    def diagnostics(self) -> DiagnosticRecord:
+        """How this interface is doing now. The backend's own `diagnostics()` (a `DiagnosticRecord`: device-level, a board's
+        fault or temperature) when it has one; else interface-level: ``error`` with ``ReadFailed`` / ``WriteFailed`` while the
+        newest read or write raised (until one succeeds again), ``ok`` otherwise."""
+        hook = getattr(self.backend, "diagnostics", None)
+        if callable(hook) and not self._closed:
+            record = hook()
+            if not isinstance(record, DiagnosticRecord):
+                raise TypeError(f"{type(self.backend).__name__}.diagnostics() returned {type(record).__name__}, not a DiagnosticRecord")
+            return record
+        level, code, message = "ok", "", ""
+        if self._closed:
+            message = "closed"
+        elif self._fault is not None:
+            op, error = self._fault
+            level, code, message = "error", f"{op.capitalize()}Failed", f"{op}() raised {type(error).__name__}: {error}"
+        elif not self._counts["reads"]:
+            message = "built; no read answered yet"
+        return DiagnosticRecord(header=Header(stamp=time.time()), path=self.path, level=level, code=code, message=message,
+                                mode=self.status(), uptime_s=time.monotonic() - self._opened)
+
+    def metrics(self) -> Metrics:
+        """Counts and timings since it opened: reads, writes, their errors, configures, the last and mean read / write
+        time (s) and the uptime (s). NaN for a time nothing measured yet."""
+        values: dict[str, float] = {name: float(count) for name, count in self._counts.items()}
+        for op, (last, total) in self._seconds.items():
+            n = self._counts[f"{op}s"]
+            values[f"{op}_last_s"] = last if n else float("nan")
+            values[f"{op}_mean_s"] = total / n if n else float("nan")
+        values["uptime_s"] = time.monotonic() - self._opened
+        return Metrics.from_mapping(values, header=Header(stamp=time.time()), path=self.path)
+
+    def logs(self) -> tuple[LogRecord, ...]:
+        """The `LogRecord`s this interface emitted (opened, connected, configured or refused, a read / write that raised,
+        closed), oldest first; the newest `LOG_RECORDS_KEPT`. Reading them takes nothing away."""
+        return tuple(self._logs)
+
+    def settings(self) -> dict[str, Any]:
+        """Describe: what `configure` may set, name -> current value. Declared by the `BackendConfig`'s `settings()` (a
+        mapping name -> value; a dataclass_values `Value` carries its unit and its declared range: low / high / choices),
+        the current value read from the running backend's own `settings()` when it has one. Empty when nothing is declared
+        (a backend config without `settings()`, an interface built from a table): nothing is configurable then."""
+        if self.backend_config is None:
+            return {}
+        declare = getattr(self.backend_config, "settings", None)
+        if not callable(declare):
+            return {}
+        declared = dict(declare())
+        live = getattr(self.backend, "settings", None)
+        live = dict(live()) if callable(live) else {}
+        return {name: _revalued(value, live[name]) if name in live else value for name, value in declared.items()}
+
+    def configure(self, **values: Any) -> dict[str, Any]:
+        """Validate -> set -> read back, and return the read back (name -> value as the running backend reports it).
+
+        Refused (ValueError, nothing changed, a warning in `logs()`) when a name is not in `settings()` or a value is outside
+        its declared range or choices. Set: the backend's own `configure(**values)` when it has one (a runtime write, e.g. a
+        board register); else a rebuild, like_keras's "a change is a rebuild": ``dataclasses.replace(backend_config, ...)``
+        built on the same description, copy and parameters, the new backend built BEFORE the old one closes, so a refused
+        build leaves the old one running. A rebuild starts the plant from its initial state. Read back: `settings()` again;
+        a value that does not read back as set raises RuntimeError."""
+        if self._closed:
+            raise ValueError("configure() on a closed HardwareInterface")
+        if not values:
+            raise ValueError("configure() needs at least one name=value")
+        declared = self.settings()
+        try:
+            if not declared:
+                raise ValueError(f"{type(self.backend_config).__name__ if self.backend_config is not None else 'this interface'} "
+                                 "declares no settings: nothing on it is configurable")
+            unknown = sorted(set(values) - set(declared))
+            if unknown:
+                raise ValueError(f"no setting {unknown} on {self.path!r}; its settings are {sorted(declared)}")
+            checked = {name: _checked(name, declared[name], value) for name, value in values.items()}
+        except ValueError as error:
+            self._log(logging.WARNING, f"configure refused: {error}")
+            raise
+        hook = getattr(self.backend, "configure", None)
+        self._configuring = True
+        try:
+            if callable(hook):
+                hook(**checked)
+            else:
+                self._rebuild(checked)
+        except Exception as error:
+            self._log(logging.WARNING, f"configure refused by the backend: {type(error).__name__}: {error}")
+            raise ValueError(f"configure({checked}) refused by {self.backend_name}: {error}") from error
+        finally:
+            self._configuring = False
+        now = self.settings()
+        read_back = {name: plain(now[name]) for name in checked}
+        differ = {name: (checked[name], read_back[name]) for name in checked if read_back[name] != checked[name]}
+        if differ:
+            self._log(logging.ERROR, f"configure did not read back: {differ} (set, read)")
+            raise RuntimeError(f"configure on {self.path!r} did not read back as set: {differ} (set, read)")
+        self._counts["configures"] += 1
+        self._log(logging.INFO, f"configured {read_back} ({'runtime' if callable(hook) else 'rebuilt from ' + type(self.backend_config).__name__})")
+        return read_back
+
+    def _rebuild(self, checked: Mapping[str, Any]) -> None:
+        if self.backend_config is None or self.config is None:
+            raise ValueError("a rebuild needs the BackendConfig and RobotConfig from_robot_description recorded")
+        new_config = dataclasses.replace(self.backend_config, **checked)
+        built = new_config.build(self.description, self.config, self.parameters)
+        if not isinstance(built, HardwareBackend):
+            close = getattr(built, "close", None)
+            if callable(close):
+                close()
+            raise TypeError(f"{type(new_config).__name__}.build returned {type(built).__name__}, not an HardwareBackend")
+        old, self.backend, self.backend_config = self.backend, built, new_config
+        close = getattr(old, "close", None)
+        if callable(close):
+            close()
+
+    def _log(self, level: int, message: str) -> None:
+        self._logs.append(LogRecord(header=Header(stamp=time.time()), path=self.path, tick=self._counts["reads"], level=level,
+                                    message=message))
+
+    def _done(self, op: str, started: float) -> None:
+        elapsed = time.perf_counter() - started
+        self._counts[f"{op}s"] += 1
+        seconds = self._seconds[op]
+        seconds[0], seconds[1] = elapsed, seconds[1] + elapsed
+        self._fault = None
+
+    def _failed(self, op: str, error: BaseException) -> None:
+        self._counts[f"{op}_errors"] += 1
+        self._fault = (op, error)
+        self._log(logging.ERROR, f"{op}() raised {type(error).__name__}: {error}")
 
     def __enter__(self) -> HardwareInterface:
         return self
@@ -248,6 +447,37 @@ class HardwareInterface:
 
     def __repr__(self) -> str:
         return f"HardwareInterface({self.name or 'table'!r}, backend={self.backend_name!r}, joints={list(self.joint_names)})"
+
+
+def _checked(name: str, declared: Any, value: Any) -> Any:
+    """`value` as the declared setting's type, inside its declared range / choices (dataclass_values does the check)."""
+    if isinstance(declared, bool):
+        if not isinstance(value, bool):
+            raise ValueError(f"{name}={value!r}: a bool setting")
+        return value
+    kind = type(plain(declared))
+    try:
+        raw = kind(value) if kind in (int, float) and not isinstance(value, bool) else value
+    except (TypeError, ValueError):
+        raise ValueError(f"{name}={value!r}: a {kind.__name__} setting") from None
+    if not isinstance(raw, kind):
+        raise ValueError(f"{name}={value!r}: a {kind.__name__} setting")
+    found = meta(declared)
+    if found:
+        try:
+            Value(raw, found["unit"], low=found["low"], high=found["high"], choices=found["choices"])
+        except ValueError as error:
+            raise ValueError(f"{name}: {error}") from None
+    return raw
+
+
+def _revalued(declared: Any, live: Any) -> Any:
+    """The live value carrying the declared one's unit and range (so a described setting is one value, read live)."""
+    found = meta(declared)
+    if not found or isinstance(live, bool) or live is None:
+        return live
+    unit = found.pop("unit")
+    return Value(type(plain(declared))(live), unit, **found)
 
 
 __all__ = ["HardwareInterface", "HardwareBackend", "HardwareDeployment", "BackendConfig", "BackendUnavailable"]
