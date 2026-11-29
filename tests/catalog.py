@@ -77,6 +77,13 @@ from robot_msgs.geometry import (
     Vector3,
     Wrench,
 )
+from robot_msgs.interaction import (
+    CommandRequest,
+    TeleopRequest,
+    TextRequest,
+    UserRequest,
+    UserResponse,
+)
 from robot_msgs.manipulation import (
     AllowedCollisionMatrix,
     CartesianLimits,
@@ -293,6 +300,13 @@ BT_STATE = BTState(
 
 EXAMPLES = [
     BT_STATE,
+    UserRequest(header=HEADER, request_id="zach-1", source="zach", text="hello"),
+    TextRequest(header=HEADER, request_id="zach-2", source="zach", text="please go home"),
+    CommandRequest(header=HEADER, request_id="sdk-3", source="goal_owner_agent", text="/jog 0.7",
+                   verb="jog", args=(0.7,)),
+    TeleopRequest(header=HEADER, request_id="zach-4", source="zach", text="/jog 40",
+                  name=("pendulum",), velocity=[0.6981317007977318]),
+    UserResponse(header=HEADER, request_id="zach-2", status="accepted", text="home"),
     RobotState(
         components={
             "bt": BT_STATE,

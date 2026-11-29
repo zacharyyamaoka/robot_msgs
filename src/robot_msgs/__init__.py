@@ -11,6 +11,7 @@ Import types from their domain, like ROS packages::
     from robot_msgs.std import LogRecord, DiagnosticRecord, Metrics
     from robot_msgs.behavior import BTState
     from robot_msgs.robot import RobotState, RobotConfig
+    from robot_msgs.interaction import TextRequest, UserResponse
 
 Files: ``state.save("arm")`` / ``RobotState.load("arm")`` for one message,
 ``robot_msgs.save({"state": s, "action": a}, "step.npz")`` / ``robot_msgs.load(...)`` for many.
@@ -24,6 +25,7 @@ from robot_msgs import (
     coverage,
     fiducial,
     geometry,
+    interaction,
     manipulation,
     robot,
     sensor,
@@ -58,6 +60,7 @@ __all__ = [
     "allclose",
     "from_dict",
     "geometry",
+    "interaction",
     "manipulation",
     "load",
     "load_npz",

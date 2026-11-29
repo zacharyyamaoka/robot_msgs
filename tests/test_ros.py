@@ -142,6 +142,12 @@ UNMAPPED = {
     "LogRecord",
     "DiagnosticRecord",
     "Metrics",
+    # what a user asks and what the robot answers: ROS has no message for a user request stream
+    "UserRequest",
+    "TextRequest",
+    "CommandRequest",
+    "TeleopRequest",
+    "UserResponse",
 }
 
 
@@ -164,8 +170,9 @@ MAPPED = [m for m in EXAMPLES if type(m).__name__ not in UNMAPPED]
 
 def test_catalog_is_split_into_mapped_and_unmapped():
     assert {type(m).__name__ for m in EXAMPLES if type(m).__name__ in UNMAPPED} == UNMAPPED
-    # Five addressed-program types add to the 99 previously unmapped examples.
-    assert len(MAPPED) + 104 == len(EXAMPLES)
+    # Five addressed-program types add to the 99 previously unmapped examples; five interaction
+    # types make 109.
+    assert len(MAPPED) + 109 == len(EXAMPLES)
 
 
 @pytest.mark.parametrize("msg", MAPPED, ids=lambda m: type(m).__name__)
