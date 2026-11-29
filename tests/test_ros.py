@@ -154,7 +154,8 @@ MAPPED = [m for m in EXAMPLES if type(m).__name__ not in UNMAPPED]
 
 def test_catalog_is_split_into_mapped_and_unmapped():
     assert {type(m).__name__ for m in EXAMPLES if type(m).__name__ in UNMAPPED} == UNMAPPED
-    assert len(MAPPED) + 90 == len(EXAMPLES)  # +2 ZeroCrossing, a sampled Condition (2026-11-28); +1 Transports (2026-11-28); 0.8: +1 stop/brake ServoCommand, +12 joint command primitives; +2 JointTable, Servo; +1 ServoState with truth, +1 GroundTruth
+    # The five 0.9 predicates add to the 90 examples without a standard ROS 2 message in 0.8.
+    assert len(MAPPED) + 95 == len(EXAMPLES)
 
 
 @pytest.mark.parametrize("msg", MAPPED, ids=lambda m: type(m).__name__)
