@@ -51,6 +51,7 @@ from typing import Any, Literal, Protocol
 
 import numpy as np
 
+from robot_msgs._core import FrozenDict
 from robot_msgs.control.joint_command import (
     ALL_JOINTS,
     EffortStall,
@@ -68,6 +69,8 @@ from robot_msgs.control.primitives import (
     Delay,
     FollowEnded,
     InCollision,
+    Record,
+    RecordChannel,
     TravelEnd,
     ZeroCrossing,
 )
@@ -87,6 +90,7 @@ ZERO_BIN_RAD = math.radians(0.5)
 
 GoalStatus = Literal["done", "aborted", "preempted", "stopped", "rejected", "faulted"]
 ControllerStatus = Literal["idle", "executing", "done", "fault"]
+RecordedValue = tuple[float, str, RecordChannel, float]
 
 
 class Detector(Protocol):
@@ -131,13 +135,18 @@ class HardstopReport:
 
 @dataclass(frozen=True)
 class JointCommandResult:
-    """How a sequence ended: `status` (`GoalStatus`), why, what happened, and every hard stop it found."""
+    """How a sequence ended and what it measured.
+
+    `records` maps each tag to `(state_stamp, joint, channel, value)` readings in acquisition order.
+    Missing effort is NaN. Values retain the sensor frame at acquisition even after a define.
+    """
 
     status: str
     reason: str = ""
     events: tuple[Event, ...] = ()
     hardstops: Mapping[str, HardstopReport] = field(default_factory=dict)
     zeros: Mapping[str, ZeroReport] = field(default_factory=dict)
+    records: Mapping[str, tuple[RecordedValue, ...]] = field(default_factory=FrozenDict)
 
 
 @dataclass(frozen=True)
@@ -533,9 +542,10 @@ class _Run:
         self.status = "running"
         self.reason = ""
         self.events: list[Event] = []
-        self.records: dict[str, list[float]] = {}
+        self.records: dict[str, list[RecordedValue]] = {}
+        self.touches: dict[tuple[str, str], list[float]] = {}
         self.hardstops: dict[str, HardstopReport] = {}
-        self.samples: dict[str, list[tuple[float, float]]] = {}
+        self.samples: dict[tuple[str, str], list[tuple[float, float]]] = {}
         self.zeros: dict[str, ZeroReport] = {}
         self.contacts: Mapping[str, bool] = {}
         self.efforts: Mapping[str, float] = {}
@@ -609,16 +619,25 @@ class _Run:
                     continue
                 break
             if primitive.sample is not None:
-                sampled = primitive.sample.joint
-                self.samples.setdefault(primitive.sample.tag, []).append(
-                    (measured[sampled], float(self.efforts.get(sampled, math.nan)))
+                sample = primitive.sample
+                self.samples.setdefault((sample.joint, sample.tag), []).append(
+                    (measured[sample.joint], self.efforts.get(sample.joint, math.nan))
                 )
+                self._capture(sample, joint_state, "position")
+                self._capture(sample, joint_state, "effort")
+                if sample.channel == "velocity":
+                    self._capture(sample, joint_state, "velocity")
             outcome = self._evaluate(primitive, measured, velocity, step_dt)
             if outcome == "done":
-                if primitive.record is not None:
-                    self.records.setdefault(primitive.record.tag, []).append(
-                        measured[primitive.record.joint]
-                    )
+                records = primitive.record
+                if isinstance(records, Record):
+                    records = (records,)
+                for record in records or ():
+                    self._capture(record, joint_state, record.channel)
+                    if record.channel == "position":
+                        self.touches.setdefault((record.joint, record.tag), []).append(
+                            measured[record.joint]
+                        )
                 self.events.append(Event(self.time, "condition", None, f"{primitive.name}: done"))
                 self._end_wait()
                 continue
@@ -638,6 +657,13 @@ class _Run:
             for drive in self.drives.values():
                 drive.frozen = True
         return defines
+
+    def _capture(self, record: Record, state: _JointView, channel: RecordChannel) -> None:
+        # WHY read from state: subsequent primitives can reframe the working position within one tick.
+        values = getattr(state, channel)
+        value = math.nan if values is None else float(values[state.index_of(record.joint)])
+        stamp = float(getattr(state.header, "stamp", 0.0))
+        self.records.setdefault(record.tag, []).append((stamp, record.joint, channel, value))
 
     def abort(self, reason: str) -> None:
         if self.status == "running":
@@ -834,10 +860,10 @@ class _Run:
         if drive.mode in ("hold", "ramp", "velocity"):
             drive.shift(shift)
         prefix = f"touch:{joint}:"
-        self.records = {
-            tag: [p + shift for p in values] if tag.startswith(prefix) else values
-            for tag, values in self.records.items()
-        }
+        for key, values in self.touches.items():
+            recorded_joint, tag = key
+            if recorded_joint == joint and tag.startswith(prefix):
+                self.touches[key] = [position + shift for position in values]
 
     def _reduce(
         self, command: Command, measured: dict[str, float], defines: dict[str, float]
@@ -847,7 +873,7 @@ class _Run:
         if reduce.other_tag is not None:
             self._reduce_midpoint(reduce, measured, defines)
             return
-        touches = tuple(self.records.get(reduce.tag, ()))
+        touches = tuple(self.touches.get((joint, reduce.tag), ()))
         if not touches:
             self.abort(f"no touch recorded on {joint}")
             return
@@ -878,7 +904,7 @@ class _Run:
     def _reduce_midpoint(self, reduce: Any, measured: dict[str, float], defines: dict[str, float]) -> None:
         """`Reduce(other_tag=...)`: two opposite stops; define so their midpoint reads `define` (or refuse and abort)."""
         joint = reduce.joint
-        sides = (tuple(self.records.get(reduce.tag, ())), tuple(self.records.get(reduce.other_tag, ())))
+        sides = tuple(tuple(self.touches.get((joint, tag), ())) for tag in (reduce.tag, reduce.other_tag))
         if not sides[0] or not sides[1]:
             self.abort(f"no touch recorded on {joint} at {'both stops' if not (sides[0] or sides[1]) else 'one of its two stops'}")
             return
@@ -910,7 +936,7 @@ class _Run:
     def _zero(self, zc: ZeroCrossing, measured: dict[str, float], defines: dict[str, float]) -> None:
         """`ZeroCrossing`: the sweep's zero, the releases' cross-check, then the define (or refuse and abort, naming why)."""
         joint = zc.joint
-        sweep = sweep_zero(self.samples.get(zc.up, ()), self.samples.get(zc.down, ()), trim_rad=zc.trim, bin_rad=ZERO_BIN_RAD,
+        sweep = sweep_zero(self.samples.get((joint, zc.up), ()), self.samples.get((joint, zc.down), ()), trim_rad=zc.trim, bin_rad=ZERO_BIN_RAD,
                            saturated_nm=zc.saturated, window_rad=zc.window)
         releases: dict[str, Any] = {}
 
@@ -924,7 +950,7 @@ class _Run:
             return
         zero, gap = float(sweep["bottom_rad"]), math.nan
         if zc.agree is not None:
-            above_at, above_rest, below_at, below_rest = (self.records.get(tag, []) for tag in zc.releases)
+            above_at, above_rest, below_at, below_rest = (self.touches.get((joint, tag), ()) for tag in zc.releases)
             if len(above_at) != len(above_rest) or len(below_at) != len(below_rest):
                 refuse(f"the releases recorded {len(above_at)}/{len(above_rest)} above and {len(below_at)}/{len(below_rest)} below "
                        "(released / rest): a release did not finish", zero)
@@ -1119,6 +1145,7 @@ class _Run:
             tuple(self.events),
             dict(self.hardstops),
             dict(self.zeros),
+            FrozenDict((tag, tuple(values)) for tag, values in self.records.items()),
         )
 
     def ending(self, joint: str, measured: float, why: str) -> Any:

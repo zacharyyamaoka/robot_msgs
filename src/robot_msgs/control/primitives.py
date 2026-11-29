@@ -36,6 +36,7 @@ Units are SI (rad, rad/s, N·m, s); degrees only in text a human reads.
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
@@ -131,17 +132,22 @@ PREDICATES: tuple[type, ...] = (
 
 # ── the two data hooks ─────────────────────────────────────────────────────────────────────────────────────────
 
+RecordChannel = Literal["position", "effort", "velocity"]
+
 
 @dataclass(frozen=True, eq=False, repr=False)
 class Record(Msg):
-    """When the Condition carrying it holds, record `joint`'s measured position under `tag` (a touch)."""
+    """When the Condition holds, record the joint's measured `channel` under `tag`."""
 
     joint: str
     tag: str
+    channel: RecordChannel = "position"
 
     def __post_init__(self) -> None:
         set_field(self, "joint", str(self.joint))
         set_field(self, "tag", str(self.tag))
+        if self.channel not in ("position", "effort", "velocity"):
+            raise ValueError(f"Record.channel must be position, effort or velocity, got {self.channel!r}")
 
 
 @dataclass(frozen=True, eq=False, repr=False)
@@ -327,16 +333,16 @@ class Condition(Msg):
     - `timeout` (s): not done by then ends it aborted, reason naming the timeout. `None` derives one when
       the Condition starts: 1.5 x (the longest remaining ramp ÷ its speed, a trajectory's rest, an
       `Elapsed`) + 1 s.
-    - `record`: when it holds, record a joint's measured position (a touch, for `Reduce`).
+    - `record`: one or several readings from the tick when it holds. Position touches can feed `Reduce`.
     - `sample`: every tick it waits (and the tick it holds), record the joint's (position, effort) under the tag: a curve, for
-      `ZeroCrossing` (a sweep's torque against angle).
+      `ZeroCrossing` (a sweep's torque against angle). A velocity channel also includes velocity in the result.
     - `call`, `label`: metadata, as on `Command`."""
 
     until: tuple[Predicate, ...]
     mode: Literal["all", "any"] = "all"
     fail: tuple[FailWhen, ...] = ()
     timeout: float | None = None
-    record: Record | None = None
+    record: Record | tuple[Record, ...] | None = None
     name: str = ""
     call: str = ""
     label: str = ""
@@ -350,6 +356,18 @@ class Condition(Msg):
         set_field(self, "name", str(self.name))
         set_field(self, "call", str(self.call))
         set_field(self, "label", str(self.label))
+        if isinstance(self.record, (list, tuple)):
+            # WHY decode here: Msg resolves tagged unions one message at a time. A group arrives as a JSON list.
+            records = tuple(
+                Record.from_dict(item) if isinstance(item, Mapping) else item for item in self.record
+            )
+            if any(not isinstance(item, Record) for item in records):
+                raise TypeError("Condition.record must contain only Record messages")
+            set_field(self, "record", records)
+        elif self.record is not None and not isinstance(self.record, Record):
+            raise TypeError("Condition.record must be a Record or tuple of Record messages")
+        if self.sample is not None and not isinstance(self.sample, Record):
+            raise TypeError("Condition.sample must be a Record")
         if not until:
             raise ValueError(f"Condition {self.name!r} waits on no predicate")
         for predicate in until:
