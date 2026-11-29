@@ -111,6 +111,12 @@ UNMAPPED = {
     "EffortStall",
     "JointCommandStep",
     "JointCommandSequence",
+    # addressed programs execute in the hardware runner; ROS has no equivalent closed union
+    "Capture",
+    "Configure",
+    "GripperCommand",
+    "HwStep",
+    "HwCommandSequence",
     # manipulation: moveit_msgs (Grasp, MotionPlanRequest) is not in the Jazzy typestore
     "GraspPose",
     "CartesianLimits",
@@ -158,8 +164,8 @@ MAPPED = [m for m in EXAMPLES if type(m).__name__ not in UNMAPPED]
 
 def test_catalog_is_split_into_mapped_and_unmapped():
     assert {type(m).__name__ for m in EXAMPLES if type(m).__name__ in UNMAPPED} == UNMAPPED
-    # The 0.9 predicates, excitation and skill inputs add to the 90 unmapped examples in 0.8.
-    assert len(MAPPED) + 99 == len(EXAMPLES)
+    # Five addressed-program types add to the 99 previously unmapped examples.
+    assert len(MAPPED) + 104 == len(EXAMPLES)
 
 
 @pytest.mark.parametrize("msg", MAPPED, ids=lambda m: type(m).__name__)

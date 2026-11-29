@@ -22,16 +22,19 @@ from __future__ import annotations
 
 import math
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
 from robot_msgs.control.hardware_interface import BackendUnavailable
+from robot_msgs.control.hw_sequence import Configure, GripperCommand, HwCommandSequence, _settle_routes, check
 from robot_msgs.control.joint_command import JointCommandSequence
 from robot_msgs.control.joint_command_controller import JointCommandController, JointCommandResult
 from robot_msgs.control.primitives import Command
+from robot_msgs.control.recording import CaptureRecord, ConfigurationRecord, Recording
 from robot_msgs.control.servo_command import ServoCommand
 from robot_msgs.control.servo_state import ServoState
+from robot_msgs.sensor.capture import Capture
 
 
 @dataclass
@@ -138,4 +141,113 @@ def run_sequence(hw: Any, sequence: JointCommandSequence, *, controller: JointCo
     return out
 
 
-__all__ = ["SequenceRun", "paced", "run_sequence"]
+def _channel(device: Any, name: str):
+    method = getattr(device, name, None)
+    if name in ("capture", "grip") and not callable(method):
+        method = getattr(getattr(device, "backend", None), name, None)
+    if not callable(method):
+        raise TypeError(f"device does not implement {name}")
+    return method
+
+
+def _admission_error(devices: Mapping[str, Any], plan: HwCommandSequence) -> str:
+    problems = check(plan)
+    if problems:
+        return "; ".join(why for _, why in problems)
+    for step in plan.steps:
+        if step.address not in devices:
+            return f"device {step.address!r} is not connected"
+        device = devices[step.address]
+        message = step.message
+        try:
+            if isinstance(message, JointCommandSequence):
+                _channel(device, "read")
+                _channel(device, "write")
+                unknown = set(message.joints) - set(device.joint_names)
+                if unknown:
+                    return f"device {step.address!r} has no joints {sorted(unknown)}"
+                period = float(device.period_s)
+                if not math.isfinite(period) or period <= 0:
+                    return f"device {step.address!r} has an invalid joint period"
+            else:
+                channel = {Capture: "capture", GripperCommand: "grip", Configure: "configure"}[type(message)]
+                _channel(device, channel)
+        except (AttributeError, TypeError, ValueError) as error:
+            return f"device {step.address!r}: {error}"
+    return ""
+
+
+def _settle_residual(sequence: JointCommandSequence, state: ServoState) -> float:
+    velocities = {} if state.velocity is None else dict(zip(state.name, state.velocity, strict=True))
+    residuals = []
+    for route in _settle_routes(sequence):
+        speeds = [
+            (abs(float(velocities.get(joint, math.inf))), predicate.speed)
+            for predicate in route for joint in predicate.joints
+        ]
+        if all(math.isfinite(speed) and speed <= limit for speed, limit in speeds):
+            residuals.append(max(speed for speed, _ in speeds))
+    if not residuals:
+        raise ValueError("arm did not remain settled at capture")
+    return min(residuals)
+
+
+def run_hw_sequence(devices: Mapping[str, Any], plan: HwCommandSequence) -> Recording:
+    """Run a mixed plan on already-open devices and keep evidence through the first failure.
+
+    Cameras supply a blocking capture() returning a stamped frame, and grippers supply a
+    blocking grip(GripperCommand). Either channel may live on a HardwareInterface's backend.
+    Settings always go through the interface's configure() readback contract.
+    """
+    reason = _admission_error(devices, plan)
+    if reason:
+        return Recording(status="aborted", reason=reason)
+    captures = {}
+    configurations = []
+    runs = []
+    settings: dict[str, dict[str, object]] = {}
+    previous_joints = None
+    for index, step in enumerate(plan.steps, start=1):
+        device = devices[step.address]
+        message = step.message
+        try:
+            if isinstance(message, Capture):
+                joint_state = residual = None
+                if previous_joints is not None:
+                    previous_plan, state = previous_joints
+                    residual = _settle_residual(previous_plan, state)
+                    joint_state = state.joint_state()
+                frame = _channel(device, "capture")()
+                stamp = getattr(getattr(frame, "header", None), "stamp", None)
+                if stamp is None:
+                    stamp = joint_state.header.stamp if joint_state is not None else time.monotonic()
+                captures[message.tag] = CaptureRecord(
+                    frame, joint_state, float(stamp), residual, settings.get(step.address, {}),
+                )
+                previous_joints = None
+            elif isinstance(message, Configure):
+                readback = _channel(device, "configure")(**{message.key: message.value})
+                if message.key not in readback:
+                    raise ValueError(f"configure did not read back {message.key!r}")
+                configuration = ConfigurationRecord(step.address, message.key, readback)
+                configurations.append(configuration)
+                settings.setdefault(step.address, {}).update(configuration.readback)
+                previous_joints = None
+            elif isinstance(message, GripperCommand):
+                if _channel(device, "grip")(message) is False:
+                    raise RuntimeError("gripper refused the command")
+                previous_joints = None
+            else:
+                run = run_sequence(device, message)
+                runs.append(run)
+                if run.status != "done" or run.result is None or run.result.status != "done":
+                    detail = getattr(run.result, "reason", None) or run.status
+                    raise RuntimeError(f"joint sequence ended: {detail}")
+                previous_joints = message, run.states[-1]
+        except Exception as error:
+            reason = f"step {index} ({step.address}, {type(message).__name__}): {error}"
+            return Recording(captures, tuple(runs), "aborted", reason, tuple(configurations))
+    return Recording(captures, tuple(runs), configurations=tuple(configurations))
+
+
+__all__ = ["SequenceRun", "paced", "run_sequence", "run_hw_sequence"]

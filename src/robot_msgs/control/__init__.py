@@ -95,13 +95,34 @@ from robot_msgs.control.sequence_controller import (
     StepEvent,
 )
 
-from robot_msgs.control.run import SequenceRun, run_sequence
+from robot_msgs.control.hw_sequence import (
+    CAMERA, GRIPPER, JOINTS, Configure, DeviceKind, GripperCommand, HwCommandSequence, HwStep,
+    check, summarize,
+)
+from robot_msgs.control.recording import CaptureRecord, ConfigurationRecord, Recording
+from robot_msgs.control.run import SequenceRun, run_hw_sequence, run_sequence
+from robot_msgs.sensor.capture import Capture
 
 # isort: split
 # WHY last: recipe is a way to WRITE helpers' primitives (short keywords, Joint, Group, text lines).
 from robot_msgs.control import recipe
 
 __all__ = [
+    "CAMERA",
+    "GRIPPER",
+    "JOINTS",
+    "Capture",
+    "CaptureRecord",
+    "ConfigurationRecord",
+    "Configure",
+    "DeviceKind",
+    "GripperCommand",
+    "HwCommandSequence",
+    "HwStep",
+    "Recording",
+    "check",
+    "run_hw_sequence",
+    "summarize",
     "ALL_JOINTS",
     "Arm",
     "HardwareBackend",
