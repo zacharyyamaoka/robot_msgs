@@ -27,7 +27,7 @@ from robot_msgs._core import Array, Msg, frozen_array, optional_array, set_field
 from robot_msgs.control.servo_state import ServoState
 from robot_msgs.std import Header
 
-_OPTIONAL = ("velocity", "feedforward_effort", "stiffness", "damping", "max_effort")
+_OPTIONAL = ("velocity", "feedforward_effort", "stiffness", "damping", "max_effort", "d_axis_current")
 _NON_NEGATIVE = ("stiffness", "damping", "max_effort")
 
 SERVO_MODES: tuple[str, ...] = ("position", "stop", "brake")
@@ -44,6 +44,9 @@ class ServoCommand(Msg):
       `None` keeps the board's configured gains. `max_effort` caps the board's output. NaN in any of the three
       keeps that one servo's board default.
     - `mode[i]` (`SERVO_MODES`): `position`, `stop` or `brake`; `None` = all `position`.
+    - `d_axis_current[i]`: nonnegative heat current (A) for a backend with explicit heat support.
+      NaN marks an inactive row. Heat rides only alongside a stop, independently of joint sign
+      or effort. A backend handling it must remove the current on the first inactive command.
     - `header.stamp` is when the command was sent (s). `state_stamp` / `state_seq` name the
       `ServoState` it was computed from, so `latency` (sensor-to-command) is measurable from a log
       alone. `None` means open loop: nothing was read.
@@ -60,6 +63,7 @@ class ServoCommand(Msg):
     state_seq: int | None = None
     header: Header = field(default_factory=Header)
     mode: tuple[str, ...] | None = None
+    d_axis_current: Array | None = None
 
     def __post_init__(self) -> None:
         names = tuple(str(n) for n in self.name)
@@ -98,6 +102,13 @@ class ServoCommand(Msg):
             if unknown:
                 raise ValueError(f"ServoCommand.mode: {unknown} not in {SERVO_MODES}")
             set_field(self, "mode", modes)
+        if self.d_axis_current is not None:
+            active = ~np.isnan(self.d_axis_current)
+            if np.any(active & (~np.isfinite(self.d_axis_current) | (self.d_axis_current < 0.0))):
+                raise ValueError("ServoCommand.d_axis_current must be finite and non-negative or NaN")
+            modes = self.mode or ("position",) * len(names)
+            if any(heating and mode != "stop" for heating, mode in zip(active, modes, strict=True)):
+                raise ValueError("ServoCommand.d_axis_current requires mode 'stop' on every active row")
 
     def __len__(self) -> int:
         return len(self.name)

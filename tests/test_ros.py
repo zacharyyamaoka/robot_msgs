@@ -40,6 +40,8 @@ UNMAPPED = {
     "TrackingError",
     "Above",
     "Below",
+    "Excitation",
+    "RelaySwitches",
     # robot_msgs.fiducial: aruco_msgs / fiducial_msgs / apriltag_msgs are not in rosbags' stock
     # typestore; lowering them is a follow-up, so none of these round-trip through ROS yet
     "FiducialDetection",
@@ -154,8 +156,8 @@ MAPPED = [m for m in EXAMPLES if type(m).__name__ not in UNMAPPED]
 
 def test_catalog_is_split_into_mapped_and_unmapped():
     assert {type(m).__name__ for m in EXAMPLES if type(m).__name__ in UNMAPPED} == UNMAPPED
-    # The five 0.9 predicates add to the 90 examples without a standard ROS 2 message in 0.8.
-    assert len(MAPPED) + 95 == len(EXAMPLES)
+    # The 0.9 predicates and excitation add to the 90 examples without a standard ROS 2 message in 0.8.
+    assert len(MAPPED) + 97 == len(EXAMPLES)
 
 
 @pytest.mark.parametrize("msg", MAPPED, ids=lambda m: type(m).__name__)

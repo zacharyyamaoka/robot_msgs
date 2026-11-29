@@ -29,6 +29,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal
 
 from robot_msgs._core import FrozenDict, Msg, set_field
+from robot_msgs.control.excitation import Excitation
 
 if TYPE_CHECKING:
     from robot_msgs.trajectory import JointTrajectory
@@ -36,11 +37,22 @@ if TYPE_CHECKING:
 # WHY Any for `trajectory` below, not JointTrajectory: robot_msgs.trajectory imports control, and
 # from_dict reads the type hints at run time; a message under Any decodes by its "_type" key
 Mode = Literal[
-    "limp", "hold", "move_by", "position", "velocity", "effort", "stop", "brake", "define", "follow"
+    "limp", "hold", "move_by", "position", "velocity", "effort", "stop", "brake", "define", "follow",
+    "effort_ramp", "excite", "relay", "heat",
 ]
 MODES: tuple[str, ...] = (
-    "limp", "hold", "move_by", "position", "velocity", "effort", "stop", "brake", "define", "follow"
+    "limp", "hold", "move_by", "position", "velocity", "effort", "stop", "brake", "define", "follow",
+    "effort_ramp", "excite", "relay", "heat",
 )
+EXPERIMENT_FIELDS = {
+    "rate": "effort_ramp",
+    "limit": "effort_ramp",
+    "excitation": "excite",
+    "levels": "relay",
+    "hysteresis": "relay",
+    "d_axis_current": "heat",
+}
+EXPERIMENT_MODES = frozenset(EXPERIMENT_FIELDS.values())
 SEQUENCE_CONTROLLER_MODES: tuple[str, ...] = ("limp", "hold", "move_by", "position")
 """The modes `JointCommandSequenceController` (0.3-0.7) runs; the rest need `JointCommandController`."""
 ALL_JOINTS = "*"
@@ -82,6 +94,14 @@ class JointCommand(Msg):
       (None = board cap). Joints of one Command that share a trajectory follow it together. With `via`
       (a trajectory controller's name, e.g. the `ControllerManager`'s "jtc") the controller does not play
       it itself: it hands the trajectory to that controller, side by side, and waits on its status.
+
+    Since 0.9:
+
+    - `effort_ramp`: pure effort starts at zero and rises at signed `rate` (effort/s) to magnitude `limit`.
+    - `excite`: pure effort from an `Excitation`. It returns to zero after its duration.
+    - `relay`: alternate between the low and high effort `levels` at `hysteresis` on either side of
+      the initial position. Start high. A `RelaySwitches` Condition can end the experiment.
+    - `heat`: request positive `d_axis_current` (A) with the axis stopped, for a backend that advertises it.
     """
 
     joint: str
@@ -96,6 +116,12 @@ class JointCommand(Msg):
     via: str | None = None  # follow only: the external trajectory controller that plays it
     stiffness: float | None = None
     damping: float | None = None
+    rate: float | None = None
+    limit: float | None = None
+    excitation: Excitation | None = None
+    levels: tuple[float, float] | None = None
+    hysteresis: float | None = None
+    d_axis_current: float | None = None
 
     def __post_init__(self) -> None:
         set_field(self, "joint", str(self.joint))
@@ -122,6 +148,12 @@ class JointCommand(Msg):
                 raise ValueError(f"{owner}: via names a trajectory controller, for a follow only")
         if self.joint == ALL_JOINTS and self.mode not in ("limp", "stop", "brake"):
             raise ValueError(f"{owner}: only limp, stop and brake may name every joint")
+        for name, mode in EXPERIMENT_FIELDS.items():
+            if getattr(self, name) is not None and self.mode != mode:
+                raise ValueError(f"{owner}.{name} requires mode {mode!r}")
+        if self.mode in EXPERIMENT_MODES:
+            self._validate_experiment(owner)
+            return
         if self.mode in ("limp", "stop", "brake"):
             return
         if not math.isfinite(self.feedforward_effort):
@@ -149,6 +181,32 @@ class JointCommand(Msg):
             raise ValueError(f"{owner}: move_by needs a finite, non-zero distance")
         if self.mode == "position" and (self.position is None or not math.isfinite(self.position)):
             raise ValueError(f"{owner}: position mode needs a finite position")
+
+    def _validate_experiment(self, owner: str) -> None:
+        if self.feedforward_effort != 0.0:
+            raise ValueError(f"{owner}: {self.mode} defines its own effort")
+        if self.max_effort is not None:
+            _positive(owner, "max_effort", self.max_effort)
+        if self.mode == "effort_ramp":
+            if self.rate is None or not math.isfinite(float(self.rate)) or float(self.rate) == 0.0:
+                raise ValueError(f"{owner}.rate must be finite and nonzero for an effort ramp")
+            set_field(self, "rate", float(self.rate))
+            set_field(self, "limit", _positive(owner, "limit", self.limit))
+        elif self.mode == "excite":
+            if not isinstance(self.excitation, Excitation):
+                raise ValueError(f"{owner}: excite needs an Excitation message")
+        elif self.mode == "relay":
+            levels = () if self.levels is None else tuple(map(float, self.levels))
+            if len(levels) != 2 or not (-math.inf < levels[0] < levels[1] < math.inf):
+                raise ValueError(f"{owner}.levels must be two increasing finite efforts")
+            if self.max_effort is not None and max(map(abs, levels)) > self.max_effort:
+                raise ValueError(f"{owner}.levels exceed max_effort")
+            set_field(self, "levels", levels)
+            set_field(self, "hysteresis", _positive(owner, "hysteresis", self.hysteresis))
+        elif self.mode == "heat":
+            if self.max_effort is not None:
+                raise ValueError(f"{owner}: heat only takes a d_axis_current")
+            set_field(self, "d_axis_current", _positive(owner, "d_axis_current", self.d_axis_current))
 
     @classmethod
     def limp(cls, joint: str) -> JointCommand:
@@ -240,6 +298,28 @@ class JointCommand(Msg):
     def effort(cls, joint: str, effort: float, *, max_effort: float | None = None) -> JointCommand:
         """Pure torque `effort` on `joint` (zero gains, no position target)."""
         return cls(joint=joint, mode="effort", feedforward_effort=effort, max_effort=max_effort)
+
+    @classmethod
+    def effort_ramp(cls, joint: str, rate: float, limit: float) -> JointCommand:
+        """Ramp effort on `joint` from zero to signed magnitude `limit` at `rate`."""
+        return cls(joint=joint, mode="effort_ramp", rate=rate, limit=limit)
+
+    @classmethod
+    def excite(cls, joint: str, excitation: Excitation) -> JointCommand:
+        """Send bounded pure-effort excitation to `joint`."""
+        return cls(joint=joint, mode="excite", excitation=excitation)
+
+    @classmethod
+    def relay(
+        cls, joint: str, levels: tuple[float, float], hysteresis: float
+    ) -> JointCommand:
+        """Drive `joint` between low and high efforts within the hysteresis band."""
+        return cls(joint=joint, mode="relay", levels=levels, hysteresis=hysteresis)
+
+    @classmethod
+    def heat(cls, joint: str, d_axis_current: float) -> JointCommand:
+        """Request d-axis current on a backend with explicit heat support."""
+        return cls(joint=joint, mode="heat", d_axis_current=d_axis_current)
 
     @classmethod
     def stop(cls, joint: str = ALL_JOINTS) -> JointCommand:

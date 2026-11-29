@@ -20,13 +20,17 @@ IS the tick, so it is never paced and sim runs as fast as the CPU.
 
 from __future__ import annotations
 
+import math
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from robot_msgs.control.hardware_interface import BackendUnavailable
 from robot_msgs.control.joint_command import JointCommandSequence
 from robot_msgs.control.joint_command_controller import JointCommandController, JointCommandResult
+from robot_msgs.control.primitives import Command
+from robot_msgs.control.servo_command import ServoCommand
 from robot_msgs.control.servo_state import ServoState
 
 
@@ -62,7 +66,18 @@ def run_sequence(hw: Any, sequence: JointCommandSequence, *, controller: JointCo
     hw's joints with its default followers. `max_seconds` caps the loop on the state's clock (None: the sequence's own
     Condition timeouts end it). `on_tick(tick, state)` sees each tick and the state read after its write. `pace` None = `paced(hw)`
     (module WHY): each read after the first waits for its slot on the `hw.period_s` grid; `clock` / `sleep` are for tests. The
-    caller opened `hw` and closes it."""
+    caller opened `hw` and closes it. Heat plans require `supports_heat = True` on `hw.backend` (or on a duck-typed `hw` itself).
+    The runner checks this before I/O and explicitly stops heating joints if interrupted while current is active."""
+    requires_heat = any(
+        command.mode == "heat"
+        for step in sequence.primitives
+        if isinstance(step, Command)
+        for command in step.commands
+    )
+    if requires_heat:
+        backend = getattr(hw, "backend", hw)
+        if getattr(backend, "supports_heat", False) is not True:
+            raise BackendUnavailable(f"{type(backend).__name__} does not support heat (d-axis current)")
     controller = controller if controller is not None else JointCommandController(tuple(hw.joint_names))
     period = float(hw.period_s)
     pacing = paced(hw) if pace is None else bool(pace)
@@ -87,21 +102,38 @@ def run_sequence(hw: Any, sequence: JointCommandSequence, *, controller: JointCo
         if late > period:  # a stall: re-anchor the grid here, never burst reads to catch up
             slot = now
 
-    while controller.status == "executing":
-        if max_seconds is not None and float(state.header.stamp) - began > max_seconds:
-            out.status, out.result = "timeout", controller.result(goal)
-            return out
-        tick = controller.tick(state, hw.period_s)
-        hw.write(tick.command, tick.defines)
-        step = tick.log.get("step")
-        if step and (not out.steps or out.steps[-1][1] != step):
-            out.steps.append((float(state.header.stamp), str(step)))
-        if pacing:
-            wait_for_slot()
-        state = hw.read()
-        out.states.append(state)
-        if on_tick is not None:
-            on_tick(tick, state)
+    heating: tuple[str, ...] = ()
+    try:
+        while controller.status == "executing":
+            if max_seconds is not None and float(state.header.stamp) - began > max_seconds:
+                out.status, out.result = "timeout", controller.result(goal)
+                return out
+            tick = controller.tick(state, hw.period_s)
+            pending_heat = heating
+            if requires_heat:
+                currents = tick.command.d_axis_current
+                pending_heat = () if currents is None else tuple(
+                    name for name, current in zip(tick.command.name, currents) if math.isfinite(current)
+                )
+                # WHY track both until write succeeds: a failing backend write may have applied
+                # only part of the old or new command.
+                heating = tuple(dict.fromkeys((*heating, *pending_heat)))
+            hw.write(tick.command, tick.defines)
+            heating = pending_heat
+            step = tick.log.get("step")
+            if step and (not out.steps or out.steps[-1][1] != step):
+                out.steps.append((float(state.header.stamp), str(step)))
+            if pacing:
+                wait_for_slot()
+            state = hw.read()
+            out.states.append(state)
+            if on_tick is not None:
+                on_tick(tick, state)
+    finally:
+        if heating:
+            hw.write(ServoCommand(
+                name=heating, position=[math.nan] * len(heating), mode=("stop",) * len(heating)
+            ), {})
     out.status, out.result = str(controller.status), controller.result(goal)
     return out
 

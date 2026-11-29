@@ -47,7 +47,8 @@ from robot_msgs.control import (
     Stall,
     TravelEnd,
 )
-from robot_msgs.control.primitives import Above, Below, Drift, Ringing, TrackingError
+from robot_msgs.control.excitation import Excitation
+from robot_msgs.control.primitives import Above, Below, Drift, RelaySwitches, Ringing, TrackingError
 from robot_msgs.fiducial import (
     FiducialArray,
     FiducialBoard,
@@ -454,6 +455,8 @@ EXAMPLES = [
     TrackingError(("j2", "c1"), max=0.05, dwell=0.03),
     Above("j2", "temperature", 60.0),
     Below("j2", "voltage", 18.0),
+    Excitation(kind="chirp", amplitude=0.4, band=(1.0, 12.0), duration=1.5),
+    RelaySwitches("j2", 4),
     Record("j2", "touch:j2:home"),
     Reduce("j2", "touch:j2:verify", verify=True, expected=1.99, tolerance=0.002),
     FailWhen(TravelEnd("c1"), "no contact on c1"),

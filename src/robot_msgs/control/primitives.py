@@ -229,9 +229,25 @@ class Below(Msg):
         return (self.joint,)
 
 
+@dataclass(frozen=True, eq=False, repr=False)
+class RelaySwitches(Msg):
+    """The active relay has crossed its hysteresis band enough to switch efforts `n` times."""
+
+    joint: str
+    n: int
+
+    def __post_init__(self) -> None:
+        set_field(self, "joint", str(self.joint))
+        if isinstance(self.n, bool) or not isinstance(self.n, int) or self.n < 1:
+            raise ValueError("RelaySwitches.n must be a positive integer")
+
+    def watched(self) -> tuple[str, ...]:
+        return (self.joint,)
+
+
 Predicate = (
     Elapsed | Reached | Settled | Stall | EffortStall | InCollision | TravelEnd | FollowEnded
-    | Drift | Ringing | TrackingError | Above | Below
+    | Drift | Ringing | TrackingError | Above | Below | RelaySwitches
 )
 PREDICATES: tuple[type, ...] = (
     Elapsed,
@@ -247,6 +263,7 @@ PREDICATES: tuple[type, ...] = (
     TrackingError,
     Above,
     Below,
+    RelaySwitches,
 )
 
 

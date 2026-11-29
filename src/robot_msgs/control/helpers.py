@@ -40,6 +40,7 @@ from collections.abc import Callable, Sequence
 from typing import Any
 
 from robot_msgs._core import values_equal
+from robot_msgs.control.excitation import Excitation
 from robot_msgs.control.joint_command import ALL_JOINTS, Elapsed, JointCommand, Reached
 from robot_msgs.control.primitives import (
     HARDSTOP_BACKOFF_RAD,
@@ -54,6 +55,7 @@ from robot_msgs.control.primitives import (
     Primitive,
     Record,
     Reduce,
+    RelaySwitches,
     TravelEnd,
 )
 
@@ -286,6 +288,60 @@ def effort(
             (JointCommand.effort(joint, torque, max_effort=max_effort),),
             name=name or f"effort {joint}",
         )
+    ]
+
+
+@_recipe
+def effort_ramp(joint: str, rate: float, limit: float, *, name: str = "") -> list[Primitive]:
+    """Ramp pure effort from zero. The caller supplies the end Condition."""
+    return [
+        Command((JointCommand.effort_ramp(joint, rate, limit),), name=name or f"effort ramp {joint}")
+    ]
+
+
+@_recipe
+def excite(joint: str, excitation: Excitation, *, name: str = "") -> list[Primitive]:
+    """Run one chirp or multisine for its declared duration."""
+    name = name or f"excite {joint}"
+    return [
+        Command((JointCommand.excite(joint, excitation),), name=name),
+        Condition((Elapsed(duration=excitation.duration),), name=name),
+    ]
+
+
+@_recipe
+def relay(
+    joint: str,
+    levels: tuple[float, float],
+    hysteresis: float,
+    *,
+    switches: int,
+    timeout: float,
+    name: str = "",
+) -> list[Primitive]:
+    """Run a bounded relay experiment and hand back to position control at its end."""
+    name = name or f"relay {joint}"
+    return [
+        Command((JointCommand.relay(joint, levels, hysteresis),), name=name),
+        Condition((RelaySwitches(joint, switches),), timeout=timeout, name=name),
+    ]
+
+
+@_recipe
+def heat(
+    joint: str,
+    d_axis_current: float,
+    *,
+    duration: float,
+    fail: Sequence[FailWhen] = (),
+    name: str = "",
+) -> list[Primitive]:
+    """Heat a supported axis without moving it, then remove the current."""
+    name = name or f"heat {joint}"
+    return [
+        Command((JointCommand.heat(joint, d_axis_current),), name=name),
+        Condition((Elapsed(duration=duration),), fail=tuple(fail), name=name),
+        Command((JointCommand.stop(joint),), name=f"end {name}"),
     ]
 
 

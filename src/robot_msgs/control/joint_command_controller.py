@@ -56,6 +56,7 @@ import numpy as np
 from robot_msgs._core import FrozenDict
 from robot_msgs.control.joint_command import (
     ALL_JOINTS,
+    EXPERIMENT_MODES,
     EffortStall,
     Elapsed,
     JointCommand,
@@ -75,6 +76,7 @@ from robot_msgs.control.primitives import (
     InCollision,
     Record,
     RecordChannel,
+    RelaySwitches,
     Ringing,
     TrackingError,
     TravelEnd,
@@ -296,7 +298,7 @@ def default_follower(trajectory: Any, max_effort: float | None = None) -> Follow
 
 
 class _Drive:
-    """`mode`: limp, stop, brake, hold, ramp, velocity, effort, follow."""
+    """Per-joint setpoint and, for an experiment, its own clock and relay state."""
 
     __slots__ = (
         "mode",
@@ -313,6 +315,9 @@ class _Drive:
         "frozen",
         "started",
         "direction",
+        "experiment",
+        "elapsed",
+        "switches",
     )
 
     def __init__(
@@ -329,6 +334,7 @@ class _Drive:
         *,
         stiffness: float = math.nan,
         damping: float = math.nan,
+        experiment: JointCommand | None = None,
     ) -> None:
         self.mode, self.setpoint, self.target, self.speed = mode, setpoint, target, speed
         self.velocity, self.effort, self.max_effort, self.feedforward = (
@@ -339,6 +345,9 @@ class _Drive:
         )
         self.stiffness, self.damping = stiffness, damping
         self.follow = follow
+        self.experiment = experiment
+        self.elapsed = 0.0
+        self.switches = 0
         self.frozen = False
         self.started = False
         # WHY fixed when the ramp is made: once the setpoint lands on its target, "toward the target" has no sign,
@@ -366,6 +375,27 @@ class _Drive:
                 self.setpoint += self.velocity * dt
             self.started = True
             self.target = self.setpoint
+        elif self.experiment is not None and not self.frozen:
+            self.elapsed += dt
+            if self.mode == "effort_ramp":
+                self.effort = math.copysign(
+                    min(abs(self.experiment.rate) * self.elapsed, self.max_effort), self.experiment.rate
+                )
+            elif self.mode == "excite":
+                self.effort = self.experiment.excitation.effort_at(self.elapsed)
+
+    def observe_relay(self, measured: float) -> bool:
+        """Update the effort and count only state changes beyond the appropriate band edge."""
+        low, high = self.experiment.levels
+        distance = measured - self.setpoint
+        if self.effort == high and distance >= self.experiment.hysteresis:
+            self.effort = low
+        elif self.effort == low and distance <= -self.experiment.hysteresis:
+            self.effort = high
+        else:
+            return False
+        self.switches += 1
+        return True
 
     def shift(self, by: float) -> None:
         self.setpoint += by
@@ -376,9 +406,12 @@ class _Drive:
         nan = math.nan
         if self.mode == "follow":
             return self.follow.wire(joint)
-        if self.mode == "effort":
+        if self.mode in ("effort", "effort_ramp", "excite", "relay"):
             cap = abs(self.effort) if math.isnan(self.max_effort) else self.max_effort
-            return (nan, 0.0, self.effort, cap, 0.0, 0.0)
+            effort = self.effort if self.mode == "effort" else math.copysign(
+                min(abs(self.effort), cap), self.effort
+            )
+            return (nan, 0.0, effort, cap, 0.0, 0.0)
         if self.mode in ("hold", "ramp"):
             return (
                 self.setpoint, 0.0, self.feedforward, self.max_effort, self.stiffness, self.damping
@@ -403,8 +436,10 @@ class _Drive:
             return f"velocity {self.velocity:+.3f} rad/s" + (
                 " (done: holding)" if self.frozen else ""
             )
-        if self.mode == "effort":
-            return f"effort {self.effort:+.3f} N·m"
+        if self.mode in ("effort", "effort_ramp", "excite", "relay"):
+            return f"{self.mode} {self.effort:+.3f} N·m"
+        if self.mode == "heat":
+            return f"heat {self.experiment.d_axis_current:g} A (d-axis)"
         if self.mode == "follow":
             return self.follow.text()
         return self.mode
@@ -610,10 +645,15 @@ class _Run:
 
     def mode_of(self, joint: str) -> str | None:
         drive = self.drives.get(joint)
-        return drive.mode if drive is not None and drive.mode in ("stop", "brake") else None
+        if drive is None:
+            return None
+        if drive.mode == "heat":
+            return "stop"
+        return drive.mode if drive.mode in ("stop", "brake") else None
 
     def tick(
-        self, joint_state: Any, dt: float, measured: dict[str, float], velocity: Mapping[str, float]
+        self, joint_state: Any, dt: float, measured: dict[str, float], velocity: Mapping[str, float],
+        clearing: Mapping[str, str],
     ) -> dict[str, float]:
         # WHY dt 0 on the first tick: the sequence starts now (robot_controllers' TrajectoryClock rule)
         dt = 0.0 if self.ticks == 0 else dt
@@ -671,6 +711,13 @@ class _Run:
                             measured[record.joint]
                         )
                 self.events.append(Event(self.time, "condition", None, f"{primitive.name}: done"))
+                for predicate in primitive.until:
+                    if isinstance(predicate, RelaySwitches):
+                        drive = self.drives.get(predicate.joint)
+                        if drive is not None and drive.mode == "relay":
+                            self.drives[predicate.joint] = self._finish_experiment(
+                                drive, measured[predicate.joint]
+                            )
                 self._end_wait()
                 continue
             if outcome is not None:
@@ -688,9 +735,23 @@ class _Run:
         if self.status == "running" and self.pc >= len(self.program):
             self.status, self.reason = "done", f"finished all {len(self.program)} primitives"
         if self.status != "running":
-            for drive in self.drives.values():
+            for joint, drive in self.drives.items():
+                if self.status == "done" and drive.experiment is not None:
+                    drive = self.drives[joint] = self._finish_experiment(drive, measured[joint])
                 drive.frozen = True
+        else:
+            # WHY after Conditions: a switch counts after its effort is emitted. A terminal
+            # Condition or watchdog clear can preempt the output on this tick.
+            for joint, drive in self.drives.items():
+                if drive.mode == "relay" and joint not in clearing and drive.observe_relay(measured[joint]):
+                    self.events.append(Event(self.time, "relay", joint, f"switch {drive.switches}"))
         return defines
+
+    @staticmethod
+    def _finish_experiment(drive: _Drive, measured: float) -> _Drive:
+        if drive.mode == "heat":
+            return _Drive("stop")
+        return _Drive("hold", measured, measured, max_effort=drive.max_effort)
 
     def _capture(self, record: Record, state: _JointView, channel: RecordChannel) -> None:
         # WHY read from state: subsequent primitives can reframe the working position within one tick.
@@ -856,10 +917,25 @@ class _Run:
             self.drives[joint] = drive
         elif mode == "effort":
             self.drives[joint] = _Drive("effort", effort=ff, max_effort=cap)
+        elif mode in EXPERIMENT_MODES:
+            self.drives[joint] = self._experiment(command, measured[joint], cap)
         elif mode == "define":
             self._define(joint, float(command.position), measured, defines, cap)
         else:
             raise ValueError(f"JointCommandController: no JointCommand mode {mode!r}")
+
+    @staticmethod
+    def _experiment(command: JointCommand, measured: float, cap: float) -> _Drive:
+        effort = 0.0
+        if command.mode == "effort_ramp":
+            cap = command.limit if math.isnan(cap) else min(command.limit, cap)
+        elif command.mode == "excite":
+            amplitude = command.excitation.amplitude
+            cap = amplitude if math.isnan(cap) else min(amplitude, cap)
+        elif command.mode == "relay":
+            effort = command.levels[1]
+            cap = max(map(abs, command.levels)) if math.isnan(cap) else cap
+        return _Drive(command.mode, measured, measured, effort=effort, max_effort=cap, experiment=command)
 
     def _define(
         self,
@@ -893,7 +969,7 @@ class _Run:
                 here = value - shift
                 drive = _Drive("hold", here, here, max_effort=cap)
             self.drives[joint] = drive
-        if drive.mode in ("hold", "ramp", "velocity"):
+        if drive.mode in ("hold", "ramp", "velocity", "relay"):
             drive.shift(shift)
         prefix = f"touch:{joint}:"
         for key, values in self.touches.items():
@@ -1117,6 +1193,9 @@ class _Run:
                 and all(abs(measured[j] - f.last[j]) <= predicate.tolerance for j in f.column)
                 for f in follows
             )
+        if isinstance(predicate, RelaySwitches):
+            drive = self.drives.get(predicate.joint)
+            return drive is not None and drive.mode == "relay" and drive.switches >= predicate.n
         if isinstance(predicate, Drift):
             here = measured[predicate.joint]
             return math.isfinite(here) and abs(here - self._anchors.setdefault(key, here)) > predicate.max
@@ -1276,6 +1355,8 @@ class _Run:
             return _HeldAt(measured, math.nan, 0.0, why)
         if drive is None:
             return _Latched("limp", why)
+        if drive.mode == "heat" and action != "hold":
+            return _Latched("stop", why)
         if drive.mode in ("stop", "brake", "limp"):
             return _Latched(drive.mode, why)
         if drive.mode == "effort":
@@ -1487,6 +1568,9 @@ class JointCommandController:
                 self._writer[joint] = _Latched("stop", f"stop from {client}")
 
     def send(self, command: ServoCommand, *, client: str = "") -> bool:
+        # Heat requires a bounded sequence and the runner's backend admission.
+        if command.d_axis_current is not None and np.isfinite(command.d_axis_current).any():
+            return False
         claimed = {joint for run in self._running for joint in run.joints}
         names = tuple(command.name)
         if any(joint in claimed or joint not in self._writer for joint in names):
@@ -1563,7 +1647,7 @@ class JointCommandController:
                 if clearing:
                     self._relatch(run, measured, clearing)
                 view = dict(measured)
-                defines.update(run.tick(joint_state, dt, view, velocity))
+                defines.update(run.tick(joint_state, dt, view, velocity, clearing))
                 self._settle(run, measured)
         command, log = self._wire(state, board_mode, clearing)
         self._last_command = command
@@ -1598,6 +1682,7 @@ class JointCommandController:
         feedforward = np.zeros(n)
         stiffness = np.full(n, nan)
         damping = np.full(n, nan)
+        heat_current = None
         modes: list[str] = []
         intents: dict[str, str] = {}
         for i, joint in enumerate(self.joint_names):
@@ -1617,6 +1702,10 @@ class JointCommandController:
                         damping[i],
                     ) = drive.wire(joint)
                     mode = writer.mode_of(joint) or "position"
+                    if drive.mode == "heat" and joint not in clearing:
+                        if heat_current is None:
+                            heat_current = np.full(n, nan)
+                        heat_current[i] = drive.experiment.d_axis_current
                     intents[joint] = f"goal {writer.id}: {drive.text()}"
             elif isinstance(writer, _Sent):
                 position[i], command_velocity[i] = writer.position, writer.velocity
@@ -1654,6 +1743,7 @@ class JointCommandController:
             stiffness=stiffness if explicit.any() else None,
             damping=damping if explicit.any() else None,
             max_effort=max_effort,
+            d_axis_current=heat_current,
             state_stamp=header.stamp,
             mode=tuple(modes),
             header=Header(stamp=header.stamp, frame_id=header.frame_id),
