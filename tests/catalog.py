@@ -47,6 +47,7 @@ from robot_msgs.control import (
     Stall,
     TravelEnd,
 )
+from robot_msgs.control.primitives import Above, Below, Drift, Ringing, TrackingError
 from robot_msgs.fiducial import (
     FiducialArray,
     FiducialBoard,
@@ -448,6 +449,11 @@ EXAMPLES = [
     InCollision("j2", effort=2.5),
     TravelEnd("j2"),
     FollowEnded(),
+    Drift("j2", max=0.05),
+    Ringing("j2", amplitude=0.02, cycles=3, window=0.5),
+    TrackingError(("j2", "c1"), max=0.05, dwell=0.03),
+    Above("j2", "temperature", 60.0),
+    Below("j2", "voltage", 18.0),
     Record("j2", "touch:j2:home"),
     Reduce("j2", "touch:j2:verify", verify=True, expected=1.99, tolerance=0.002),
     FailWhen(TravelEnd("c1"), "no contact on c1"),
