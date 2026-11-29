@@ -45,8 +45,10 @@ Follow, two ways:
 from __future__ import annotations
 
 import math
+from collections import deque
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from functools import cache
 from typing import Any, Literal, Protocol
 
 import numpy as np
@@ -62,19 +64,24 @@ from robot_msgs.control.joint_command import (
     Settled,
     Stall,
 )
-from robot_msgs.control.zero_crossing import ZeroReport, release_zero, sweep_zero
 from robot_msgs.control.primitives import (
+    Above,
+    Below,
     Command,
     Condition,
     Delay,
+    Drift,
     FollowEnded,
     InCollision,
     Record,
     RecordChannel,
+    Ringing,
+    TrackingError,
     TravelEnd,
     ZeroCrossing,
 )
 from robot_msgs.control.servo_command import ServoCommand
+from robot_msgs.control.zero_crossing import ZeroReport, release_zero, sweep_zero
 from robot_msgs.std import Header
 
 STALL = Stall(
@@ -147,6 +154,30 @@ class JointCommandResult:
     hardstops: Mapping[str, HardstopReport] = field(default_factory=dict)
     zeros: Mapping[str, ZeroReport] = field(default_factory=dict)
     records: Mapping[str, tuple[RecordedValue, ...]] = field(default_factory=FrozenDict)
+
+
+@dataclass(frozen=True)
+class FaultPolicy:
+    """Deployment-selected sequence abort behavior.
+
+    Omitted joints keep the controller's normal fallback. `max_speed` limits ramp and velocity
+    setpoints and aborts a sequence with a powered joint exceeding it (rad/s or m/s).
+    """
+
+    on_abort: Mapping[str, Literal["hold", "brake"]] = field(default_factory=FrozenDict)
+    max_speed: float | None = None
+
+    def __post_init__(self) -> None:
+        actions = FrozenDict(self.on_abort)
+        for joint, action in actions.items():
+            if not isinstance(joint, str) or not joint or action not in ("hold", "brake"):
+                raise ValueError(f"FaultPolicy.on_abort: invalid joint or action {joint!r}={action!r}")
+        object.__setattr__(self, "on_abort", actions)
+        if self.max_speed is not None:
+            limit = float(self.max_speed)
+            if not (math.isfinite(limit) and limit > 0):
+                raise ValueError("FaultPolicy.max_speed must be finite and positive")
+            object.__setattr__(self, "max_speed", limit)
 
 
 @dataclass(frozen=True)
@@ -486,16 +517,25 @@ class _ExternalFollow:
 class _JointView:
     """The part of a JointState a follower reads, over a ServoState without copying it."""
 
-    __slots__ = ("name", "position", "velocity", "effort", "header", "_index")
+    __slots__ = ("name", "position", "velocity", "effort", "temperature", "voltage",
+                 "header", "contacts", "_index")
 
-    def __init__(self, state: Any, index: Mapping[str, int]) -> None:
+    def __init__(
+        self,
+        state: Any,
+        index: Mapping[str, int],
+        contacts: Callable[[], Mapping[str, bool]] | None,
+    ) -> None:
         self.name, self.position, self.velocity, self.effort = (
             state.name,
             state.position,
             state.velocity,
             state.effort,
         )
+        self.temperature = getattr(state, "temperature", None)
+        self.voltage = getattr(state, "voltage", None)
         self.header = state.header
+        self.contacts = contacts
         self._index = index
 
     def index_of(self, name: str) -> int:
@@ -519,7 +559,7 @@ class _Run:
         joints: tuple[str, ...],
         everyone: tuple[str, ...],
         previous: Mapping[str, _Drive],
-        has_detector: bool,
+        fault_policy: FaultPolicy,
         follower: Callable[[Any, float | None], Follower],
         follow_ids: Callable[[], int] | None = None,
         reports: Mapping[int, tuple[str, str]] | None = None,
@@ -532,7 +572,7 @@ class _Run:
         self.everyone = everyone
         self.drives: dict[str, _Drive] = {}
         self._previous = dict(previous)
-        self.has_detector = has_detector
+        self.fault_policy = fault_policy
         self.follower = follower
         self._follow_ids = follow_ids or iter(range(1 << 62)).__next__
         self._reports = {} if reports is None else reports
@@ -547,12 +587,12 @@ class _Run:
         self.hardstops: dict[str, HardstopReport] = {}
         self.samples: dict[tuple[str, str], list[tuple[float, float]]] = {}
         self.zeros: dict[str, ZeroReport] = {}
-        self.contacts: Mapping[str, bool] = {}
         self.efforts: Mapping[str, float] = {}
         self._wait_start: float | None = None
         self._wait_timeout = math.inf
         self._timers: dict[Any, float] = {}
         self._anchors: dict[Any, float] = {}
+        self._excursions: dict[Any, deque[tuple[float, int]]] = {}
         self._guarded: set[str] = set()
 
     @property
@@ -567,14 +607,6 @@ class _Run:
             else (self.program[-1] if self.program else None)
         )
         return getattr(primitive, "name", "")
-
-    def waits_on_detector(self) -> bool:
-        current = self.current
-        return (
-            self.status == "running"
-            and isinstance(current, Condition)
-            and any(isinstance(p, InCollision) for p in current.until)
-        )
 
     def mode_of(self, joint: str) -> str | None:
         drive = self.drives.get(joint)
@@ -627,7 +659,7 @@ class _Run:
                 self._capture(sample, joint_state, "effort")
                 if sample.channel == "velocity":
                     self._capture(sample, joint_state, "velocity")
-            outcome = self._evaluate(primitive, measured, velocity, step_dt)
+            outcome = self._evaluate(primitive, joint_state, measured, velocity, step_dt)
             if outcome == "done":
                 records = primitive.record
                 if isinstance(records, Record):
@@ -651,6 +683,8 @@ class _Run:
                 )
                 self.events.append(Event(self.time, "timeout", None, primitive.name))
             break
+        if self.pc < len(self.program) or self.fault_policy.max_speed is not None:
+            self.guard(joint_state)
         if self.status == "running" and self.pc >= len(self.program):
             self.status, self.reason = "done", f"finished all {len(self.program)} primitives"
         if self.status != "running":
@@ -673,6 +707,7 @@ class _Run:
         self._wait_start = self.time
         self._timers.clear()
         self._anchors.clear()
+        self._excursions.clear()
         if isinstance(primitive, Delay):
             self._wait_timeout = math.inf
         elif primitive.timeout is not None:
@@ -782,6 +817,7 @@ class _Run:
         # while a replacement can return either channel to the board's default.
         stiffness = math.nan if command.stiffness is None else command.stiffness
         damping = math.nan if command.damping is None else command.damping
+        speed_limit = self.fault_policy.max_speed or math.inf
         if mode in ("limp", "stop", "brake"):
             self.drives[joint] = _Drive(mode)
         elif mode == "hold":
@@ -798,7 +834,7 @@ class _Run:
                 "ramp",
                 start,
                 target,
-                float(command.speed),
+                min(float(command.speed), speed_limit),
                 max_effort=cap,
                 feedforward=ff,
                 stiffness=stiffness,
@@ -810,7 +846,7 @@ class _Run:
                 "velocity",
                 start,
                 start,
-                velocity=float(command.velocity),
+                velocity=math.copysign(min(abs(command.velocity), speed_limit), command.velocity),
                 max_effort=cap,
                 feedforward=ff,
                 stiffness=stiffness,
@@ -978,18 +1014,25 @@ class _Run:
     def _evaluate(
         self,
         condition: Condition,
+        joint_state: _JointView,
         measured: Mapping[str, float],
         velocity: Mapping[str, float],
         dt: float,
     ) -> str | None:
         """ "done", a fail reason, or None (keep waiting)."""
         held = [
-            self._holds(index, p, measured, velocity, dt) for index, p in enumerate(condition.until)
+            self._holds(index, p, joint_state, measured, velocity, dt)
+            for index, p in enumerate(condition.until)
         ]
         if all(held) if condition.mode == "all" else any(held):
             return "done"
         for index, fail in enumerate(condition.fail):
-            if self._holds(("fail", index), fail.predicate, measured, velocity, dt):
+            key = ("fail", index)
+            if isinstance(fail.predicate, TrackingError):
+                joints = self._tracking_faults(key, fail.predicate, measured)
+                if joints:
+                    return f"{fail.reason} ({', '.join(joints)})"
+            elif self._holds(key, fail.predicate, joint_state, measured, velocity, dt, guard=True):
                 return fail.reason
         return None
 
@@ -1001,9 +1044,12 @@ class _Run:
         self,
         key: Any,
         predicate: Any,
+        joint_state: _JointView,
         measured: Mapping[str, float],
         velocity: Mapping[str, float],
         dt: float,
+        *,
+        guard: bool = False,
     ) -> bool:
         if isinstance(predicate, Elapsed):
             return self.time - self._wait_start + 1e-9 >= predicate.duration
@@ -1030,8 +1076,12 @@ class _Run:
                 )
             return ok
         if isinstance(predicate, InCollision):
-            if self.has_detector:
-                touching = bool(self.contacts.get(predicate.joint, False))
+            if joint_state.contacts is not None:
+                touching = bool(joint_state.contacts().get(predicate.joint, False))
+                if guard:
+                    # WHY: an obstacle abort uses the detector's verdict as it arrives. A seek
+                    # still waits for rest before recording a hard-stop position.
+                    return touching
                 return self._dwelt(
                     key, self._still(key, measured[predicate.joint], touching), dt, STALL.dwell
                 )
@@ -1067,7 +1117,72 @@ class _Run:
                 and all(abs(measured[j] - f.last[j]) <= predicate.tolerance for j in f.column)
                 for f in follows
             )
+        if isinstance(predicate, Drift):
+            here = measured[predicate.joint]
+            return math.isfinite(here) and abs(here - self._anchors.setdefault(key, here)) > predicate.max
+        if isinstance(predicate, TrackingError):
+            return bool(self._tracking_faults(key, predicate, measured))
+        if isinstance(predicate, Ringing):
+            return self._ringing(key, predicate, measured)
+        if isinstance(predicate, (Above, Below)):
+            samples = getattr(joint_state, predicate.channel)
+            if samples is None:
+                return False
+            value = float(samples[joint_state.index_of(predicate.joint)])
+            if not math.isfinite(value):
+                return False
+            return value > predicate.limit if isinstance(predicate, Above) else value < predicate.limit
         raise ValueError(f"JointCommandController: no predicate {type(predicate).__name__}")
+
+    def _position_error(self, joint: str, measured: Mapping[str, float]) -> float:
+        drive = self.drives.get(joint)
+        if drive is None:
+            return math.nan
+        if drive.mode in ("hold", "ramp", "velocity"):
+            return measured[joint] - drive.setpoint
+        if drive.mode != "follow":
+            return math.nan
+        follow = drive.follow
+        if isinstance(follow, _ExternalFollow):
+            # WHY: an external follow sends no setpoint on this wire; its tape remains the reference.
+            tape = follow.trajectory
+            sample_at = getattr(tape, "joint_state_at", None) or tape.command_at
+            point = sample_at(tape.start_time + follow.clock_s, extrapolate="clamp")
+        else:
+            point = follow.command
+        return measured[joint] - float(point.position[point.name.index(joint)])
+
+    def _tracking_faults(
+        self, key: Any, predicate: TrackingError, measured: Mapping[str, float]
+    ) -> tuple[str, ...]:
+        faults = []
+        for joint in predicate.joints:
+            joint_key = (key, joint)
+            error = self._position_error(joint, measured)
+            if not math.isfinite(error) or abs(error) <= predicate.max:
+                self._anchors.pop(joint_key, None)
+                continue
+            # WHY: the preceding interval cannot establish how long a newly seen error has held.
+            since = self._anchors.setdefault(joint_key, self.time)
+            if self.time - since + 1e-9 >= predicate.dwell:
+                faults.append(joint)
+        return tuple(faults)
+
+    def _ringing(self, key: Any, predicate: Ringing, measured: Mapping[str, float]) -> bool:
+        history = self._excursions.setdefault(key, deque())
+        while history and self.time - history[0][0] > predicate.window + 1e-9:
+            history.popleft()
+        error = self._position_error(predicate.joint, measured)
+        if not math.isfinite(error):
+            history.clear()
+            return False
+        if abs(error) > predicate.amplitude:
+            side = 1 if error > 0 else -1
+            if history and history[-1][1] == side:
+                history[-1] = self.time, side
+            else:
+                history.append((self.time, side))
+        return len(history) > 2 * predicate.cycles
 
     def _still(self, key: Any, here: float, ok: bool) -> bool:
         """Moved less than the Stall speed x dwell since the dwell began (WHY: a per-tick speed reads encoder
@@ -1115,8 +1230,8 @@ class _Run:
     # ── guard, ending ──────────────────────────────────────────────────────────────────────────────────────────
 
     def guard(self, joint_state: Any) -> None:
-        limit = self.goal.max_speed
-        if limit is None or self.status != "running" or joint_state.velocity is None:
+        sequence_limit, policy_limit = self.goal.max_speed, self.fault_policy.max_speed
+        if (sequence_limit is None and policy_limit is None) or self.status != "running":
             return
         velocity, effort = joint_state.velocity, joint_state.effort
         for joint, drive in self.drives.items():
@@ -1127,10 +1242,12 @@ class _Run:
             # WHY only a drive pushing the way it runs (five-bar 3° proof, 2026-11-10): gravity may move the arm
             # on purpose with a drive braking it; a runaway is a drive doing positive work
             pushing = effort is None or float(effort[i]) * speed > 0.0
-            if abs(speed) <= limit or not pushing:
+            policy_trip = policy_limit is not None and abs(speed) > policy_limit
+            limit = policy_limit if policy_trip else sequence_limit
+            if limit is None or abs(speed) <= limit or not pushing:
                 continue
             message = f"{joint} was driven faster than {limit:g} rad/s ({speed:+.2f}, its drive pushing that way)"
-            if self.goal.guard_policy == "abort":
+            if policy_trip or self.goal.guard_policy == "abort":
                 self.abort(f"guard: {message}")
                 self.events.append(Event(self.time, "guard", joint, message))
                 return
@@ -1148,9 +1265,15 @@ class _Run:
             FrozenDict((tag, tuple(values)) for tag, values in self.records.items()),
         )
 
-    def ending(self, joint: str, measured: float, why: str) -> Any:
+    def ending(self, joint: str, measured: float, why: str, *, use_policy: bool) -> Any:
         """What `joint` does once this sequence stops owning it badly: hold where it is if it was powered."""
         drive = self.drives.get(joint)
+        action = self.fault_policy.on_abort.get(joint) if use_policy else None
+        if action == "brake":
+            return _Latched("brake", why)
+        if action == "hold" and (drive is None or drive.mode in ("stop", "brake", "limp")):
+            # WHY: a declared loaded joint must catch even if this step intentionally released it.
+            return _HeldAt(measured, math.nan, 0.0, why)
         if drive is None:
             return _Latched("limp", why)
         if drive.mode in ("stop", "brake", "limp"):
@@ -1255,6 +1378,7 @@ class JointCommandController:
     - `detector`: what `is_in_collision(joint)` reads when given (else the hand-rolled Stall / EffortStall rule).
     - `follower(trajectory, max_effort)`: the trajectory sub-controller for follow commands (a follow with
       `via` lends its trajectory out instead: `JointCommandTick.follows`, `follow_status`).
+    - `fault_policy`: optional deployment hold/brake actions and speed limit for sequence aborts.
     """
 
     def __init__(
@@ -1264,8 +1388,13 @@ class JointCommandController:
         slack: Mapping[str, str] | None = None,
         detector: Detector | None = None,
         follower: Callable[[Any, float | None], Follower] = default_follower,
+        fault_policy: FaultPolicy | None = None,
     ) -> None:
         self.joint_names = tuple(str(j) for j in joint_names)
+        self._fault_policy = FaultPolicy() if fault_policy is None else fault_policy
+        unknown = set(self._fault_policy.on_abort) - set(self.joint_names)
+        if unknown:
+            raise ValueError(f"FaultPolicy.on_abort: unknown joints {sorted(unknown)}")
         self._detector = detector
         self._follower = follower
         self._last_command: ServoCommand | None = None
@@ -1336,7 +1465,7 @@ class JointCommandController:
             joints,
             self.joint_names,
             previous,
-            self._detector is not None,
+            self._fault_policy,
             self._follower,
             self._new_follow_id,
             self._reports,
@@ -1417,23 +1546,24 @@ class JointCommandController:
             if self._index is None or self._index_names != state.name:
                 self._index_names = state.name
                 self._index = {name: i for i, name in enumerate(state.name)}
-            joint_state = _JointView(state, self._index)
-            contacts: Mapping[str, bool] = {}
-            if self._detector is not None and any(run.waits_on_detector() for run in runs):
-                contacts = dict(self._detector.contact(state, self._last_command, self._time))
+            detector = self._detector
+
+            @cache
+            def contacts() -> Mapping[str, bool]:
+                return detector.contact(state, self._last_command, self._time)
+
+            joint_state = _JointView(state, self._index, contacts if detector is not None else None)
             efforts = (
                 {}
                 if state.effort is None
                 else dict(zip(state.name, (float(v) for v in state.effort), strict=True))
             )
             for run in runs:
-                run.contacts = contacts
                 run.efforts = efforts
                 if clearing:
                     self._relatch(run, measured, clearing)
                 view = dict(measured)
                 defines.update(run.tick(joint_state, dt, view, velocity))
-                run.guard(joint_state)
                 self._settle(run, measured)
         command, log = self._wire(state, board_mode, clearing)
         self._last_command = command
@@ -1554,7 +1684,9 @@ class JointCommandController:
             if isinstance(writer, _Run) and writer.id not in self._results:
                 self._results[writer.id] = writer.result("faulted", why)
                 self._drop_running(writer)
-                self._release(writer, measured, f"goal {writer.id} faulted", frozenset({joint}))
+                self._release(
+                    writer, measured, f"goal {writer.id} faulted", frozenset({joint}), use_policy=True
+                )
             self._writer[joint] = _FaultSlack(self._slack[joint], why)
 
     def _settle(self, run: _Run, measured: Mapping[str, float]) -> None:
@@ -1563,7 +1695,7 @@ class JointCommandController:
         self._results[run.id] = run.result()
         self._drop_running(run)
         if run.status == "aborted":
-            self._release(run, measured, f"goal {run.id} aborted", frozenset())
+            self._release(run, measured, f"goal {run.id} aborted", frozenset(), use_policy=True)
         # done: it keeps commanding its last drives until another writer takes the joints
 
     def _end(self, run: _Run, status: str, reason: str, taken: frozenset[str]) -> None:
@@ -1578,11 +1710,12 @@ class JointCommandController:
             self._running.remove(run)
 
     def _release(
-        self, run: _Run, measured: Mapping[str, float], why: str, taken: frozenset[str]
+        self, run: _Run, measured: Mapping[str, float], why: str, taken: frozenset[str],
+        *, use_policy: bool = False,
     ) -> None:
         for joint in run.joints:
             if joint not in taken and self._writer.get(joint) is run:
-                self._writer[joint] = run.ending(joint, measured[joint], why)
+                self._writer[joint] = run.ending(joint, measured[joint], why, use_policy=use_policy)
 
     def _watchdog_latched(self, board_mode: Mapping[str, Any]) -> dict[str, str]:
         clearing: dict[str, str] = {}

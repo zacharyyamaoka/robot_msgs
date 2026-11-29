@@ -115,8 +115,123 @@ class FollowEnded(Msg):
         return ()
 
 
+@dataclass(frozen=True, eq=False, repr=False)
+class Drift(Msg):
+    """The joint moved more than `max` rad or m since this Condition began."""
+
+    joint: str
+    max: float
+    since: Literal["step"] = "step"
+
+    def __post_init__(self) -> None:
+        set_field(self, "joint", str(self.joint))
+        set_field(self, "max", _positive("Drift", "max", self.max))
+        if self.since != "step":
+            raise ValueError("Drift.since must be 'step'")
+
+    def watched(self) -> tuple[str, ...]:
+        return (self.joint,)
+
+
+@dataclass(frozen=True, eq=False, repr=False)
+class Ringing(Msg):
+    """At least `cycles` oscillations about a position reference in `window` seconds.
+
+    Each side of a cycle must exceed `amplitude` (rad or m).
+    """
+
+    joint: str
+    amplitude: float
+    cycles: int
+    window: float
+
+    def __post_init__(self) -> None:
+        set_field(self, "joint", str(self.joint))
+        set_field(self, "amplitude", _positive("Ringing", "amplitude", self.amplitude))
+        set_field(self, "window", _positive("Ringing", "window", self.window))
+        if (
+            isinstance(self.cycles, bool)
+            or not math.isfinite(self.cycles)
+            or self.cycles < 1
+            or self.cycles != int(self.cycles)
+        ):
+            raise ValueError("Ringing.cycles must be a positive integer")
+        set_field(self, "cycles", int(self.cycles))
+
+    def watched(self) -> tuple[str, ...]:
+        return (self.joint,)
+
+
+@dataclass(frozen=True, eq=False, repr=False)
+class TrackingError(Msg):
+    """Any listed joint has exceeded `max` tracking error (rad or m) for `dwell` seconds."""
+
+    joints: tuple[str, ...]
+    max: float
+    dwell: float
+
+    def __post_init__(self) -> None:
+        joints = (self.joints,) if isinstance(self.joints, str) else tuple(map(str, self.joints))
+        if not joints or not all(joints) or len(set(joints)) != len(joints):
+            raise ValueError("TrackingError.joints must name one or more distinct joints")
+        set_field(self, "joints", joints)
+        set_field(self, "max", _positive("TrackingError", "max", self.max))
+        dwell = float(self.dwell)
+        if not (math.isfinite(dwell) and dwell >= 0):
+            raise ValueError("TrackingError.dwell must be finite and non-negative")
+        set_field(self, "dwell", dwell)
+
+    def watched(self) -> tuple[str, ...]:
+        return self.joints
+
+
+ThresholdChannel = Literal["temperature", "voltage", "effort"]
+
+
+def _validate_threshold(predicate: Above | Below) -> None:
+    owner = type(predicate).__name__
+    if predicate.channel not in ("temperature", "voltage", "effort"):
+        raise ValueError(f"{owner}.channel must be temperature, voltage or effort")
+    limit = float(predicate.limit)
+    if not math.isfinite(limit):
+        raise ValueError(f"{owner}.limit must be finite")
+    set_field(predicate, "joint", str(predicate.joint))
+    set_field(predicate, "limit", limit)
+
+
+@dataclass(frozen=True, eq=False, repr=False)
+class Above(Msg):
+    """A measured temperature (°C), voltage (V) or signed effort (N·m or N) exceeds a limit."""
+
+    joint: str
+    channel: ThresholdChannel
+    limit: float
+
+    def __post_init__(self) -> None:
+        _validate_threshold(self)
+
+    def watched(self) -> tuple[str, ...]:
+        return (self.joint,)
+
+
+@dataclass(frozen=True, eq=False, repr=False)
+class Below(Msg):
+    """A measured temperature (°C), voltage (V) or signed effort (N·m or N) is below a limit."""
+
+    joint: str
+    channel: ThresholdChannel
+    limit: float
+
+    def __post_init__(self) -> None:
+        _validate_threshold(self)
+
+    def watched(self) -> tuple[str, ...]:
+        return (self.joint,)
+
+
 Predicate = (
     Elapsed | Reached | Settled | Stall | EffortStall | InCollision | TravelEnd | FollowEnded
+    | Drift | Ringing | TrackingError | Above | Below
 )
 PREDICATES: tuple[type, ...] = (
     Elapsed,
@@ -127,6 +242,11 @@ PREDICATES: tuple[type, ...] = (
     InCollision,
     TravelEnd,
     FollowEnded,
+    Drift,
+    Ringing,
+    TrackingError,
+    Above,
+    Below,
 )
 
 
