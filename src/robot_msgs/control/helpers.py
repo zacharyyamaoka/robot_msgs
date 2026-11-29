@@ -618,7 +618,7 @@ def find_hardstop(
     # WHY a hold at the last touch, not the seek's setpoint: the seek's setpoint is up to max_travel past the
     # stop at the cap; a finished find rests against the stop (the track's S007 rule)
     reduce = Reduce(
-        joint, tag, define=define, tolerance=tolerance, verify=verify, expected=expected
+        joint, tag, define=define, tolerance=tolerance, verify=verify, expected=expected, side=direction
     )
     out.append(Command((JointCommand.hold(joint, **ramp),), reduce=reduce, name=name))
     return out

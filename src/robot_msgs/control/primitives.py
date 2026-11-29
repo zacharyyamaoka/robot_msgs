@@ -300,6 +300,7 @@ class Reduce(Msg):
       two stops; each side's spread must stay within `tolerance`, and `define` makes the MIDPOINT of the two sides'
       means read `define`. `span` (rad, the stops' nominal distance apart) with `span_tolerance` refuses when the
       measured distance differs: one of the two "stops" was something else (a false stop, a cable, the other link).
+    - `side` names a single stop's seek polarity (-1 lower, +1 upper), independent of its angle.
     WHY refuse on spread: an average hides a stop that moves, and the spread is what catches it.
     WHY a midpoint (the Homing Agent track's UR5e lane, 2026-11-28): a one-sided touch reads the stop PLUS the press
     compliance (1.04 deg on a UR5e wrist at 12 N.m); touching both stops at the same press puts the same compliance
@@ -314,6 +315,7 @@ class Reduce(Msg):
     other_tag: str | None = None
     span: float | None = None
     span_tolerance: float | None = None
+    side: int | None = None
 
     def __post_init__(self) -> None:
         set_field(self, "joint", str(self.joint))
@@ -327,6 +329,10 @@ class Reduce(Msg):
                 set_field(self, name, value)
         set_field(self, "tolerance", _positive("Reduce", "tolerance", self.tolerance))
         set_field(self, "verify", bool(self.verify))
+        if self.side is not None:
+            if isinstance(self.side, bool) or self.side not in (-1, 1) or self.other_tag is not None:
+                raise ValueError("Reduce.side must be -1 or +1 for a single-stop reduction")
+            set_field(self, "side", int(self.side))
         if self.other_tag is not None:
             set_field(self, "other_tag", str(self.other_tag))
             if self.other_tag == self.tag:

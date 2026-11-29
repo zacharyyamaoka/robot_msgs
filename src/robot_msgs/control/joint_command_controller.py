@@ -130,6 +130,7 @@ class Event:
 class HardstopReport:
     """One hard-stop find, board frame BEFORE any define it made: every touch (rad), their mean and spread
     (max - min); `defined` the value it defined (None if none), `refused` why it refused (empty if it did not).
+    `side` is the declared polarity for a single stop, or None when unspecified.
     A midpoint find (`Reduce.other_tag`): `touches` are both sides', `mean` the MIDPOINT of the two sides' means,
     `spread` the wider side's spread, `span` the measured distance between the two stops (nan for one stop)."""
 
@@ -140,6 +141,7 @@ class HardstopReport:
     defined: float | None = None
     refused: str = ""
     span: float = math.nan
+    side: int | None = None
 
 
 @dataclass(frozen=True)
@@ -1003,14 +1005,14 @@ class _Run:
                 f"the expected {reduce.expected:+.5f} rad (tolerance {reduce.tolerance:g} rad)"
             )
         if why:
-            self.hardstops[joint] = HardstopReport(joint, touches, mean, spread, None, why)
+            self.hardstops[joint] = HardstopReport(joint, touches, mean, spread, refused=why, side=reduce.side)
             self.abort(why)
             return
-        report = HardstopReport(joint, touches, mean, spread)
+        report = HardstopReport(joint, touches, mean, spread, side=reduce.side)
         if reduce.define is not None:
             # the joint rests at its last touch; define so the MEAN of the touches reads `define`
             self._define(joint, reduce.define + (measured[joint] - mean), measured, defines)
-            report = HardstopReport(joint, touches, mean, spread, reduce.define)
+            report = HardstopReport(joint, touches, mean, spread, defined=reduce.define, side=reduce.side)
         self.hardstops[joint] = report
 
     def _reduce_midpoint(self, reduce: Any, measured: dict[str, float], defines: dict[str, float]) -> None:
