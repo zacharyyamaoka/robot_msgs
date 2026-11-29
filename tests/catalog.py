@@ -82,7 +82,7 @@ from robot_msgs.manipulation import (
     Waypoint,
     WaypointAction,
 )
-from robot_msgs.robot import RobotConfig, RobotState
+from robot_msgs.robot import ObservedState, RobotConfig, RobotState
 from robot_msgs.sensor import CameraInfo, CameraSettings, Image, Imu, JointState, PointCloud
 from robot_msgs.shape import MeshResource, Plane, SolidPrimitive
 from robot_msgs.std import ColorRGBA, DiagnosticRecord, Header, LogRecord, Metrics
@@ -110,6 +110,7 @@ from robot_msgs.vision import (
     Detection3DArray,
     ObjectHypothesis,
     ObjectHypothesisWithPose,
+    Sighting,
 )
 
 RNG = np.random.default_rng(3)
@@ -295,6 +296,17 @@ EXAMPLES = [
         header=HEADER,
     ),
     RobotConfig(components={"camera": CameraSettings(exposure_time=0.01)}),
+    ObservedState(
+        joints=JointState(name=("j1", "j2"), position=[0.1, -1.2], header=HEADER),
+        homed={"j1": True, "j2": False},
+        source="joint sample",
+    ),
+    Sighting(
+        items=({"id": "item_1", "centre_arm_base_m": (0.4, -0.1, 0.25)},),
+        base_frame="base_link",
+        stamp=HEADER.stamp,
+        refusals=({"name": "NO_GEOMETRY", "why": "occluded", "id": "item_2"},),
+    ),
     Transports(buses={"fdcanusb:272813EF": "/dev/serial/by-id/usb-mjbots_fdcanusb_272813EF-if00"}),
     CameraSettings(
         exposure_time=0.008,

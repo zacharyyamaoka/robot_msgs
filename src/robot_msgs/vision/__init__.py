@@ -8,6 +8,7 @@ from robot_msgs.vision.detection3d import Detection3D
 from robot_msgs.vision.detection3d_array import Detection3DArray
 from robot_msgs.vision.object_hypothesis import ObjectHypothesis
 from robot_msgs.vision.object_hypothesis_with_pose import ObjectHypothesisWithPose
+from robot_msgs.vision.sighting import Sighting
 
 __all__ = [
     "BoundingBox2D",
@@ -18,4 +19,5 @@ __all__ = [
     "Detection3DArray",
     "ObjectHypothesis",
     "ObjectHypothesisWithPose",
+    "Sighting",
 ]
