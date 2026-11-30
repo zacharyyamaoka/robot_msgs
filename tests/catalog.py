@@ -54,6 +54,17 @@ from robot_msgs.control import (
 )
 from robot_msgs.control.excitation import Excitation
 from robot_msgs.control.primitives import Above, Below, Drift, RelaySwitches, Ringing, TrackingError
+from robot_msgs.data import (
+    Channel,
+    Event,
+    Fidelity,
+    RecordingPolicy,
+    RecordingRef,
+    Replication,
+    Retention,
+    Trigger,
+    Window,
+)
 from robot_msgs.fiducial import (
     FiducialArray,
     FiducialBoard,
@@ -298,8 +309,37 @@ BT_STATE = BTState(
     header=HEADER,
 )  # fmt: skip
 
+DATA_WINDOW = Window(before_s=5.0, after_s=2.0)
+DATA_TRIGGER = Trigger(
+    id="claw_closed_on_nothing", when="claw.closed and not claw.holding", window=DATA_WINDOW,
+    budget_per_day=20,
+)
+DATA_OFFLOAD = Replication(
+    source="cell_edge", dest="office", filter="trigger_id == 'claw_closed_on_nothing'", priority=1,
+    max_bytes_per_s=2_000_000,
+)
+DATA_POLICY = RecordingPolicy(
+    channels=(Channel(name="/camera/color", schema="sensor/Image"),
+              Channel(name="/joints", schema="sensor/JointState")),
+    always=Fidelity(rate_hz=2.0, image_rate_hz=0.2, compression="zstd"),
+    ring=Retention(max_bytes=8_000_000_000, max_age_s=300.0, when_full="fifo"),
+    triggers=(DATA_TRIGGER,),
+    offload=(DATA_OFFLOAD,),
+)  # fmt: skip
+
 EXAMPLES = [
     BT_STATE,
+    DATA_POLICY.channels[0],
+    DATA_POLICY.always,
+    DATA_POLICY.ring,
+    DATA_WINDOW,
+    DATA_TRIGGER,
+    Event(trigger_id="claw_closed_on_nothing", start=1_761_600_100.0, end=1_761_600_100.5,
+          labels=(("item", "vial"), ("cell", "pilot"))),
+    RecordingRef(store="cell_edge", key="window/1761600095-1761600102.5", start=1_761_600_095.0,
+                 end=1_761_600_102.5),
+    DATA_OFFLOAD,
+    DATA_POLICY,
     UserRequest(header=HEADER, request_id="zach-1", source="zach", text="hello"),
     TextRequest(header=HEADER, request_id="zach-2", source="zach", text="please go home"),
     CommandRequest(header=HEADER, request_id="sdk-3", source="goal_owner_agent", text="/jog 0.7",

@@ -148,6 +148,16 @@ UNMAPPED = {
     "CommandRequest",
     "TeleopRequest",
     "UserResponse",
+    # data management intent (what to record, keep and offload): ROS has no message for any of it
+    "Channel",
+    "Fidelity",
+    "Retention",
+    "Window",
+    "Trigger",
+    "Event",
+    "RecordingRef",
+    "Replication",
+    "RecordingPolicy",
 }
 
 
@@ -171,8 +181,8 @@ MAPPED = [m for m in EXAMPLES if type(m).__name__ not in UNMAPPED]
 def test_catalog_is_split_into_mapped_and_unmapped():
     assert {type(m).__name__ for m in EXAMPLES if type(m).__name__ in UNMAPPED} == UNMAPPED
     # Five addressed-program types add to the 99 previously unmapped examples; five interaction
-    # types make 109.
-    assert len(MAPPED) + 109 == len(EXAMPLES)
+    # types make 109; nine data-management types make 118.
+    assert len(MAPPED) + 118 == len(EXAMPLES)
 
 
 @pytest.mark.parametrize("msg", MAPPED, ids=lambda m: type(m).__name__)
