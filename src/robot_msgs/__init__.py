@@ -12,6 +12,7 @@ Import types from their domain, like ROS packages::
     from robot_msgs.behavior import BTState
     from robot_msgs.robot import RobotState, RobotConfig
     from robot_msgs.interaction import TextRequest, UserResponse
+    from robot_msgs.data import RecordingPolicy, Trigger, select_windows
 
 Files: ``state.save("arm")`` / ``RobotState.load("arm")`` for one message,
 ``robot_msgs.save({"state": s, "action": a}, "step.npz")`` / ``robot_msgs.load(...)`` for many.
@@ -23,6 +24,7 @@ from robot_msgs import (
     compare,
     control,
     coverage,
+    data,
     fiducial,
     geometry,
     interaction,
@@ -58,6 +60,7 @@ __all__ = [
     "compare",
     "control",
     "coverage",
+    "data",
     "fiducial",
     "Msg",
     "UNKNOWN_POLICIES",
