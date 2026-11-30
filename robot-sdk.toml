@@ -29,3 +29,8 @@ symbol = "robot_msgs.control.sequence_controller.JointCommandSequenceController"
 place = "mind.controllers"
 name = "Joint command controller (the one writer to the servos)"
 symbol = "robot_msgs.control.joint_command_controller.JointCommandController"
+
+[[boxes]]
+place = "interface"
+name = "Hardware interface"
+symbol = "robot_msgs.control.hardware_interface.HardwareInterface"
