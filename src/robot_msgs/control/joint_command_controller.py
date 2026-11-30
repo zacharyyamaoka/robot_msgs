@@ -63,6 +63,7 @@ from robot_msgs.control.joint_command import (
     JointCommandSequence,
     Reached,
     Settled,
+    spread_settled,
     Stall,
 )
 from robot_msgs.control.primitives import (
@@ -630,6 +631,7 @@ class _Run:
         self._timers: dict[Any, float] = {}
         self._anchors: dict[Any, float] = {}
         self._excursions: dict[Any, deque[tuple[float, int]]] = {}
+        self._windows: dict[Any, deque[tuple[float, float]]] = {}
         self._guarded: set[str] = set()
 
     @property
@@ -771,6 +773,7 @@ class _Run:
         self._timers.clear()
         self._anchors.clear()
         self._excursions.clear()
+        self._windows.clear()
         if isinstance(primitive, Delay):
             self._wait_timeout = math.inf
         elif primitive.timeout is not None:
@@ -1146,12 +1149,15 @@ class _Run:
         if isinstance(predicate, Settled):
             ok = True
             for joint in predicate.joints:
-                ok = (
-                    self._dwelt(
+                if predicate.measure == "position":  # WHY: joint_command.Settled's WHY (real per-tick velocity noise)
+                    window = self._windows.setdefault((key, joint), deque())
+                    here = spread_settled(window, self.time, measured[joint], predicate.dwell,
+                                          predicate.speed * predicate.dwell)
+                else:
+                    here = self._dwelt(
                         (key, joint), abs(velocity[joint]) <= predicate.speed, dt, predicate.dwell
                     )
-                    and ok
-                )
+                ok = here and ok
             return ok
         if isinstance(predicate, InCollision):
             if joint_state.contacts is not None:

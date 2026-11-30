@@ -13,6 +13,7 @@ On the wire, a limp joint is `position` NaN with `max_effort` 0: no position tar
 from __future__ import annotations
 
 import math
+from collections import deque
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Literal, Protocol
@@ -28,6 +29,7 @@ from robot_msgs.control.joint_command import (
     Reached,
     EffortStall,
     Settled,
+    spread_settled,
     Stall,
 )
 from robot_msgs.control.servo_command import ServoCommand
@@ -80,6 +82,7 @@ class JointCommandSequenceController:
     # gravity): a step may watch one joint with two conditions of one kind (a tight Reached and a
     # looser "still at its target" one); a shared timer let the unmet one reset the other every tick.
     _timers: dict[tuple[int, str], float] = field(default_factory=dict, repr=False)
+    _windows: dict[tuple[int, str], deque] = field(default_factory=dict, repr=False)
     _step_started: float = 0.0
     _started: bool = False
 
@@ -172,6 +175,7 @@ class JointCommandSequenceController:
         previous = self._tracks
         self._tracks = {}
         self._timers = {}
+        self._windows = {}
         for command in self.step.commands:
             here = positions[command.joint]
             track = _Track(command=command, setpoint=here, target=here)
@@ -269,8 +273,13 @@ class JointCommandSequenceController:
             elif isinstance(condition, Settled):
                 ok = True
                 for name in condition.joints:
-                    slow = abs(velocities[name]) <= condition.speed
-                    ok = dwelt((index, name), slow, condition.dwell) and ok
+                    if condition.measure == "position":  # WHY: joint_command.Settled's WHY (real velocity noise)
+                        window = self._windows.setdefault((index, name), deque())
+                        here = spread_settled(window, elapsed, positions[name], condition.dwell,
+                                              condition.speed * condition.dwell)
+                    else:
+                        here = dwelt((index, name), abs(velocities[name]) <= condition.speed, condition.dwell)
+                    ok = here and ok
                 if ok:
                     return "Settled"
         return None

@@ -389,18 +389,33 @@ class Reached(Msg):
         return self.joints
 
 
+SETTLE_MEASURES = ("velocity", "position")
+
+
+# WHY `measure` (the first real run of robot_skills' pendulum homing, CAN 11, 2026-11-30, homing_agent run real1129a): the
+# pendulum hung dead still - 60 s inside 3 encoder counts (0.011 deg) - but a moteus board's per-tick velocity is white noise
+# (sigma 0.33 deg/s on CAN 11's output), so `|velocity| <= 0.05 deg/s` never held for 1 s and the limp hang timed out. A twin's
+# velocity is clean, so it settled there. "position" asks the question the noise cannot fake: did the joint move less than
+# speed x dwell (its mean speed bound) over the last `dwell` s, peak to peak. Additive: "velocity" stays the default.
 @dataclass(frozen=True, eq=False, repr=False, kw_only=True)
 class Settled(Msg):
-    """Done when every listed joint has moved slower than `speed` for `dwell` seconds."""
+    """Done when every listed joint has moved slower than `speed` for `dwell` seconds.
+
+    `measure="velocity"` (default): each tick's measured |velocity| <= `speed`, for `dwell` s in a row. `measure="position"`: the
+    joint's positions over the last `dwell` s span (max - min) no more than `speed * dwell`; immune to per-tick velocity noise,
+    and the one to use on a real board (module WHY above)."""
 
     joints: tuple[str, ...]
     speed: float
     dwell: float
+    measure: Literal["velocity", "position"] = "velocity"
 
     def __post_init__(self) -> None:
         set_field(self, "joints", tuple(str(j) for j in self.joints))
         for name in ("speed", "dwell"):
             set_field(self, name, _positive("Settled", name, getattr(self, name)))
+        if self.measure not in SETTLE_MEASURES:
+            raise ValueError(f"Settled.measure must be one of {SETTLE_MEASURES}, got {self.measure!r}")
 
     def watched(self) -> tuple[str, ...]:
         return self.joints
@@ -451,6 +466,22 @@ class EffortStall(Msg):
 
     def watched(self) -> tuple[str, ...]:
         return (self.joint,)
+
+
+def spread_settled(window: Any, time: float, position: float, dwell: float, limit: float) -> bool:
+    """Settled(measure="position") for one joint: append (time, position) to `window` (a deque the caller keeps per condition and
+    joint, emptied when its wait begins), drop samples no longer needed to cover `dwell`, and say whether the window covers
+    `dwell` s with a peak-to-peak spread within `limit`. A non-finite position empties the window (not settled)."""
+    if not math.isfinite(position):
+        window.clear()
+        return False
+    window.append((time, position))
+    while len(window) > 1 and time - window[1][0] + 1e-9 >= dwell:
+        window.popleft()
+    if time - window[0][0] + 1e-9 < dwell:
+        return False
+    positions = [q for _, q in window]
+    return max(positions) - min(positions) <= limit + 1e-12
 
 
 DoneWhen = Elapsed | Reached | Settled | Stall | EffortStall
