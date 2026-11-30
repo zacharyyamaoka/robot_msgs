@@ -28,6 +28,12 @@ Homepage = "https://github.com/zacharyyamaoka/robot_msgs"
 Repository = "https://github.com/zacharyyamaoka/robot_msgs"
 Documentation = "https://robotmsgs.com"
 
+# WHY an entry point: like_keras (the systems-modelling package) finds message catalogues by this
+# group and robot_msgs is the first; the target returns a plain dict, so nothing here imports
+# like_keras (src/robot_msgs/_like_keras.py).
+[project.entry-points."like_keras.catalogues"]
+robot_msgs = "robot_msgs._like_keras:catalogue"
+
 [project.optional-dependencies]
 viz = ["matplotlib>=3.8", "imageio-ffmpeg>=0.5"]
 ros = ["rosbags>=0.10"]
