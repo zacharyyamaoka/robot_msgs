@@ -278,8 +278,11 @@ def test_hidden_failures_are_all_kept_within_the_budget():
     refs = select_windows([events[i] for i in order], policy(fail, noise))
 
     kept = spans(refs)
+    # WHY on the absolute clock: T0 + t rounds (~1e-8 s at an epoch stamp), so the event's own
+    # start, not t, is what the window must cover.
     for t in failures:
-        assert any(start <= t - 5.0 and t + 2.0 <= end for start, end in kept), t
+        at = T0 + t
+        assert any(ref.start <= at - 5.0 and at + 2.0 <= ref.end for ref in refs), t
     allowed = sum(trig.budget_per_day * days * (trig.window.before_s + trig.window.after_s)
                   for trig in (fail, noise))  # fmt: skip
     total = sum(end - start for start, end in kept)
