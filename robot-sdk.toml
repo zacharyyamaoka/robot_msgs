@@ -15,3 +15,17 @@ pypi = "https://pypi.org/project/robot-msgs/"
 site = "https://robotmsgs.com"
 
 # robot_msgs defines the shared types; it consumes and produces none of another package's.
+
+# Where this package's black boxes sit in a robot (the Black boxes page on robotsdk.dev). `place` is one of robot_sdk's
+# places (tools/sdk_graph/places.py there); `symbol` is the public module, class or function that is the box.
+# Checked against the code by the same `python -m tools.sdk_graph check`.
+
+[[boxes]]
+place = "mind.controllers"
+name = "Joint command sequence controller"
+symbol = "robot_msgs.control.sequence_controller.JointCommandSequenceController"
+
+[[boxes]]
+place = "mind.controllers"
+name = "Joint command controller (the one writer to the servos)"
+symbol = "robot_msgs.control.joint_command_controller.JointCommandController"
