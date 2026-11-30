@@ -16,6 +16,14 @@ real board's read returns in ~1-2 ms, so an unpaced loop played every planned mo
 first real attempt needed a script-level pacing wrapper). A backend that is not `simulated`, or says `wall_clock = True` (a twin that
 runs in real time), is read on its `period_s` grid; a stall re-anchors the grid, never bursts to catch up. A simulated backend's clock
 IS the tick, so it is never paced and sim runs as fast as the CPU.
+
+WHY a backend may play the whole plan (0.12; Zach, Daily Note 2026-11-30, "# hardware interfaces.": "add a mock interface ... control
+like the run time ... simulate realtiy really fast to verify the behaviour level things"): ticked once per period, a simulated backend
+runs at the controller's speed, about 10^2 x real time on the kinematic plant (hardware_interface_agent, 2026-11-30). A mock that knows
+how a plan ends (sim2real MockConfig: state = command) jumps its clock there instead. So before ticking, run_sequence asks
+`hw.backend.play_sequence(hw, sequence, max_seconds=...)`; a `SequenceRun` back is the run, None means "tick it as usual". It is only
+asked when nothing needs the ticks: no caller `controller`, no `on_tick`, not paced. The HardwareBackend protocol is unchanged (an
+optional method, like `supports_heat`), so every other backend and every caller's code stay as they were.
 """
 
 from __future__ import annotations
@@ -81,9 +89,14 @@ def run_sequence(hw: Any, sequence: JointCommandSequence, *, controller: JointCo
         backend = getattr(hw, "backend", hw)
         if getattr(backend, "supports_heat", False) is not True:
             raise BackendUnavailable(f"{type(backend).__name__} does not support heat (d-axis current)")
+    pacing = paced(hw) if pace is None else bool(pace)
+    if controller is None and on_tick is None and not pacing:
+        play = getattr(getattr(hw, "backend", hw), "play_sequence", None)  # module WHY: a backend that plays whole plans
+        played = play(hw, sequence, max_seconds=max_seconds) if callable(play) else None
+        if played is not None:
+            return played
     controller = controller if controller is not None else JointCommandController(tuple(hw.joint_names))
     period = float(hw.period_s)
-    pacing = paced(hw) if pace is None else bool(pace)
     goal = controller.submit(sequence)
     out = SequenceRun(name=sequence.name, status="", result=None, pace={"paced": pacing, "period_s": period, "late": 0, "max_late_s": 0.0})
     slot = clock() if pacing else 0.0
