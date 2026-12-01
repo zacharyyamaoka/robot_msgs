@@ -37,3 +37,14 @@ class Trigger(Msg):
             "budget_per_day",
             integer("Trigger", "budget_per_day", self.budget_per_day, minimum=0),
         )
+
+    def predicate(self):
+        """`when` compiled by the shared grammar (`robot_msgs.data.predicate`); ValueError if it is free text.
+
+        WHY on use, not at construction: `when` was free text before the grammar existed (2026-11-30, PEP 0001);
+        refusing it at construction would break every policy written before. Executors call this.
+        """
+        from robot_msgs.data import predicate
+
+        return predicate.compile(self.when)
+

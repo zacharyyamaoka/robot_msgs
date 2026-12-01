@@ -158,6 +158,11 @@ UNMAPPED = {
     "RecordingRef",
     "Replication",
     "RecordingPolicy",
+    # the outer API of run data (PEP 0001): a selection and its answer, no ROS message either
+    "TimeRange",
+    "Region",
+    "Query",
+    "Clip",
 }
 
 
@@ -181,8 +186,9 @@ MAPPED = [m for m in EXAMPLES if type(m).__name__ not in UNMAPPED]
 def test_catalog_is_split_into_mapped_and_unmapped():
     assert {type(m).__name__ for m in EXAMPLES if type(m).__name__ in UNMAPPED} == UNMAPPED
     # Five addressed-program types add to the 99 previously unmapped examples; five interaction
-    # types make 109; nine data-management types make 118.
-    assert len(MAPPED) + 118 == len(EXAMPLES)
+    # types make 109; nine data-management types make 118; the four outer-API types (TimeRange, Region, Query,
+    # Clip; PEP 0001) make 122.
+    assert len(MAPPED) + 122 == len(EXAMPLES)
 
 
 @pytest.mark.parametrize("msg", MAPPED, ids=lambda m: type(m).__name__)

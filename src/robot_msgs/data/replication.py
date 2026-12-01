@@ -38,3 +38,14 @@ class Replication(Msg):
         )
         set_field(self, "filter", str(self.filter))
         set_field(self, "priority", integer("Replication", "priority", self.priority))
+
+    def predicate(self):
+        """`filter` compiled by the shared grammar (`robot_msgs.data.predicate`); ValueError if it is free text.
+
+        WHY on use, not at construction: `filter` was free text before the grammar existed (2026-11-30, PEP 0001);
+        refusing it at construction would break every policy written before. Executors call this.
+        """
+        from robot_msgs.data import predicate
+
+        return predicate.compile(self.filter)
+
