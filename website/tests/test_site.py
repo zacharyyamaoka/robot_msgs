@@ -100,6 +100,13 @@ class Site(unittest.TestCase):
         self.assertTrue((DIST / "assets/viser/viewer.html").is_file())
         self.assertIn("Access-Control-Allow-Origin", (DIST / "_headers").read_text())
 
+    def test_pages_follow_the_os_scheme(self):
+        # Pinned dark meant a light OS still got a dark page; the head script picks toggle > OS, live.
+        for page in pages():
+            head = page.read_text().split("</head>")[0]
+            self.assertIn('<html lang="en">', head, page.relative_to(DIST))
+            self.assertIn("prefers-color-scheme: dark", head, page.relative_to(DIST))
+
     def test_github_is_an_icon_in_the_top_bar(self):
         text = (DIST / "types/index.html").read_text()
         top = text[text.index('<header class="topbar">'):text.index("</header>")]
