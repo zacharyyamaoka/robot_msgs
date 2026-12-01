@@ -130,6 +130,12 @@ UNMAPPED = {
     # moveit_msgs/PlanningScene and CollisionObject are not in the Jazzy typestore either
     "CollisionElement",
     "CollisionScene",
+    # triggers and decision-point branches on a JointTrajectory (pick loop v1, C6): ROS has no
+    # message for a conditional plan; flatten() gives the plain JointTrajectory that does map
+    "ConditionalJointTrajectory",
+    "TrajectoryBranch",
+    "TrajectoryTrigger",
+    "SignalCondition",
     # a behaviour tree's state and the robot-level composites: ROS has no message for either
     "BTState",
     "RobotState",
@@ -187,8 +193,8 @@ def test_catalog_is_split_into_mapped_and_unmapped():
     assert {type(m).__name__ for m in EXAMPLES if type(m).__name__ in UNMAPPED} == UNMAPPED
     # Five addressed-program types add to the 99 previously unmapped examples; five interaction
     # types make 109; nine data-management types make 118; the four outer-API types (TimeRange, Region, Query,
-    # Clip; PEP 0001) make 122.
-    assert len(MAPPED) + 122 == len(EXAMPLES)
+    # Clip; PEP 0001) make 122; the four conditional-trajectory types (C6) make 126.
+    assert len(MAPPED) + 126 == len(EXAMPLES)
 
 
 @pytest.mark.parametrize("msg", MAPPED, ids=lambda m: type(m).__name__)

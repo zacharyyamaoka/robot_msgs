@@ -114,6 +114,7 @@ from robot_msgs.sensor import CameraInfo, CameraSettings, Image, Imu, JointState
 from robot_msgs.shape import MeshResource, Plane, SolidPrimitive
 from robot_msgs.std import ColorRGBA, DiagnosticRecord, Header, LogRecord, Metrics
 from robot_msgs.trajectory import (
+    ConditionalJointTrajectory,
     ImageTrajectory,
     ImuTrajectory,
     JointLimits,
@@ -123,8 +124,11 @@ from robot_msgs.trajectory import (
     PoseTrajectoryPoint,
     ServoCommandTrajectory,
     ServoStateTrajectory,
+    SignalCondition,
     Trajectory,
+    TrajectoryBranch,
     TrajectoryPoint,
+    TrajectoryTrigger,
     WrenchTrajectory,
     joint_limit_violations,
 )
@@ -151,6 +155,18 @@ JOINT_TRAJ = JointTrajectory(
     velocities=RNG.normal(size=(11, 3)),
     limits=JointLimits(joint_names=NAMES, max_velocity=[2.0] * 3, max_jerk=[50.0] * 3),
     channels={"kp": np.full((11, 3), 40.0), "mode": np.arange(11) % 3},
+    header=Header(stamp=12.0, frame_id="base_link"),
+)
+# A pick plan: JOINT_TRAJ, a release trigger and an empty-hand regrasp from its 0.5 s state.
+EMPTY_HAND = SignalCondition("gripper_width_m", "<", 0.004)
+REGRASP = ConditionalJointTrajectory(
+    trajectory=JOINT_TRAJ.window(0.5, 1.0),
+    triggers=(TrajectoryTrigger(0.2, "clear_view"),),
+)
+PICK_PLAN = ConditionalJointTrajectory(
+    trajectory=JOINT_TRAJ,
+    triggers=(TrajectoryTrigger(0.8, "release", {"slot": "bin_a"}),),
+    branches=(TrajectoryBranch("regrasp@bottom", 0.5, EMPTY_HAND, REGRASP),),
     header=Header(stamp=12.0, frame_id="base_link"),
 )
 # A physical stop, a software bound and an unstated one, and what JOINT_TRAJ's run does to them.
@@ -787,6 +803,10 @@ EXAMPLES = [
     KIND_LIMITS,
     LIMIT_VIOLATIONS[0],
     JOINT_TRAJ,
+    PICK_PLAN,
+    PICK_PLAN.branches[0],
+    PICK_PLAN.triggers[0],
+    EMPTY_HAND,
     POSE_TRAJ[1],
     POSE_TRAJ,
     error_stats([0.002, -0.001, 0.003]),

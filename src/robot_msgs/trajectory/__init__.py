@@ -3,9 +3,16 @@
 Beside `JointTrajectory` and `PoseTrajectory`, every stream a robot records is one: what servos
 report (`ServoStateTrajectory`) and are sent (`ServoCommandTrajectory`), an IMU (`ImuTrajectory`),
 an F/T sensor (`WrenchTrajectory`) and a camera (`ImageTrajectory`). A JointState log is a
-`JointTrajectory.from_joint_states(states)`.
+`JointTrajectory.from_joint_states(states)`. A plan with triggers and decision-point branches on
+top of a plain JointTrajectory is a `ConditionalJointTrajectory` (it flattens back to a plain one).
 """
 
+from robot_msgs.trajectory.conditional_joint_trajectory import (
+    ConditionalJointTrajectory,
+    SignalCondition,
+    TrajectoryBranch,
+    TrajectoryTrigger,
+)
 from robot_msgs.trajectory.image_trajectory import ImageTrajectory, ImageTrajectoryPoint
 from robot_msgs.trajectory.imu_trajectory import ImuTrajectory, ImuTrajectoryPoint
 from robot_msgs.trajectory.joint_limit_violation import (
@@ -44,6 +51,7 @@ __all__ = [
     "PHYSICAL",
     "POSITION_KINDS",
     "SOFTWARE",
+    "ConditionalJointTrajectory",
     "ImageTrajectory",
     "ImageTrajectoryPoint",
     "ImuTrajectory",
@@ -59,9 +67,12 @@ __all__ = [
     "ServoCommandTrajectoryPoint",
     "ServoStateTrajectory",
     "ServoStateTrajectoryPoint",
+    "SignalCondition",
     "TimeRepair",
     "Trajectory",
+    "TrajectoryBranch",
     "TrajectoryPoint",
+    "TrajectoryTrigger",
     "WrenchTrajectory",
     "WrenchTrajectoryPoint",
     "concatenate",
