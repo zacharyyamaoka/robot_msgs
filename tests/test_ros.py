@@ -117,6 +117,11 @@ UNMAPPED = {
     "GripperCommand",
     "HwStep",
     "HwCommandSequence",
+    # belt moves and trigger waits in a hardware program (PEP 0002): no ROS message either
+    "ConveyorCommand",
+    "SignalDelta",
+    "WaitFor",
+    "Emit",
     # manipulation: moveit_msgs (Grasp, MotionPlanRequest) is not in the Jazzy typestore
     "GraspPose",
     "CartesianLimits",
@@ -193,8 +198,9 @@ def test_catalog_is_split_into_mapped_and_unmapped():
     assert {type(m).__name__ for m in EXAMPLES if type(m).__name__ in UNMAPPED} == UNMAPPED
     # Five addressed-program types add to the 99 previously unmapped examples; five interaction
     # types make 109; nine data-management types make 118; the four outer-API types (TimeRange, Region, Query,
-    # Clip; PEP 0001) make 122; the four conditional-trajectory types (C6) make 126.
-    assert len(MAPPED) + 126 == len(EXAMPLES)
+    # Clip; PEP 0001) make 122; the four conditional-trajectory types (C6) make 126; the four belt / trigger
+    # types and a second HwCommandSequence (PEP 0002) make 131.
+    assert len(MAPPED) + 131 == len(EXAMPLES)
 
 
 @pytest.mark.parametrize("msg", MAPPED, ids=lambda m: type(m).__name__)

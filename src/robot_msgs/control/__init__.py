@@ -95,11 +95,12 @@ from robot_msgs.control.sequence_controller import (
     StepEvent,
 )
 
+from robot_msgs.control.trigger import ConveyorCommand, Detector, Emit, SignalCondition, SignalDelta, WaitFor
 from robot_msgs.control.hw_sequence import (
-    CAMERA, GRIPPER, JOINTS, Configure, DeviceKind, GripperCommand, HwCommandSequence, HwStep,
-    check, summarize,
+    CAMERA, CONVEYOR, DEVICE_KINDS, GRIPPER, JOINTS, SENSOR, TRIGGER, Configure, DeviceKind, GripperCommand,
+    HwCommandSequence, HwStep, check, signal_address, summarize,
 )
-from robot_msgs.control.recording import CaptureRecord, ConfigurationRecord, Recording
+from robot_msgs.control.recording import CaptureRecord, ConfigurationRecord, Recording, TriggerRecord
 from robot_msgs.control.run import SequenceRun, run_hw_sequence, run_sequence
 from robot_msgs.sensor.capture import Capture
 
@@ -109,8 +110,20 @@ from robot_msgs.control import recipe
 
 __all__ = [
     "CAMERA",
+    "CONVEYOR",
+    "DEVICE_KINDS",
     "GRIPPER",
     "JOINTS",
+    "SENSOR",
+    "TRIGGER",
+    "ConveyorCommand",
+    "Detector",
+    "Emit",
+    "SignalCondition",
+    "SignalDelta",
+    "TriggerRecord",
+    "WaitFor",
+    "signal_address",
     "Capture",
     "CaptureRecord",
     "ConfigurationRecord",

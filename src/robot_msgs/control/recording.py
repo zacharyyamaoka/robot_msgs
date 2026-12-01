@@ -23,9 +23,12 @@ class CaptureRecord:
     stamp: float
     settle_residual: float | None
     settings: Mapping[str, object] = field(default_factory=FrozenDict)
+    # 0.14: every bound conveyor's signals at the capture (``"belt/position_m"``), so a frame carries its belt position.
+    signals: Mapping[str, float] = field(default_factory=FrozenDict)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "settings", _frozen_json(self.settings, "capture settings"))
+        object.__setattr__(self, "signals", FrozenDict({str(k): float(v) for k, v in dict(self.signals).items()}))
 
 
 @dataclass(frozen=True)
@@ -41,6 +44,23 @@ class ConfigurationRecord:
 
 
 @dataclass(frozen=True)
+class TriggerRecord:
+    """A trigger the run raised or failed to see (0.14, PEP 0002): a `WaitFor` that ``fired`` or hit its ``timeout``
+    or a ``fail_when`` guard (``failed``), or an `Emit` (``emitted``), with the signals read at that moment."""
+
+    name: str
+    step: int
+    stamp: float
+    outcome: Literal["fired", "timeout", "failed", "emitted"]
+    signals: Mapping[str, float] = field(default_factory=FrozenDict)
+    payload: Mapping[str, object] = field(default_factory=FrozenDict)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "signals", FrozenDict({str(k): float(v) for k, v in dict(self.signals).items()}))
+        object.__setattr__(self, "payload", _frozen_json(self.payload, "trigger payload"))
+
+
+@dataclass(frozen=True)
 class Recording:
     """Evidence retained through the last completed step, including a failed joint run."""
 
@@ -49,8 +69,10 @@ class Recording:
     status: Literal["done", "aborted"] = "done"
     reason: str = ""
     configurations: tuple[ConfigurationRecord, ...] = ()
+    triggers: tuple[TriggerRecord, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "captures", FrozenDict(self.captures))
         object.__setattr__(self, "runs", tuple(self.runs))
         object.__setattr__(self, "configurations", tuple(self.configurations))
+        object.__setattr__(self, "triggers", tuple(self.triggers))

@@ -53,6 +53,7 @@ from robot_msgs.control import (
     TravelEnd,
 )
 from robot_msgs.control.excitation import Excitation
+from robot_msgs.control.trigger import ConveyorCommand, Emit, SignalDelta, WaitFor
 from robot_msgs.control.primitives import Above, Below, Drift, RelaySwitches, Ringing, TrackingError
 from robot_msgs.data import (
     Channel,
@@ -568,6 +569,27 @@ EXAMPLES = [
     Configure("exposure_us", 3200.0),
     GripperCommand(width=0.02, max_effort=5.0),
     HwStep("camera", Capture("inspection")),
+    ConveyorCommand.run(0.04),
+    SignalDelta("belt/position_m", 0.6),
+    WaitFor(
+        (SignalCondition("cam_a_board/corner_fraction", ">=", 0.9),
+         SignalCondition("cam_a_board/centre_offset_m", "<=", 0.005)),
+        timeout_s=20.0, name="board_in_cam_a", fail_when=(SignalDelta("belt/position_m", 0.6),),
+    ),
+    Emit("cam_a_done", {"pass": 1}),
+    HwCommandSequence(
+        devices={"belt": "conveyor", "cam_a": "camera", "cam_a_board": "sensor", "sweep": "trigger"},
+        name="charuco conveyor sweep (one camera)",
+        steps=(
+            HwStep("belt", ConveyorCommand.run(0.04)),
+            HwStep("cam_a_board", WaitFor(SignalCondition("cam_a_board/corner_fraction", ">=", 0.9), timeout_s=20.0)),
+            HwStep("belt", ConveyorCommand.stop()),
+            HwStep("cam_a", Capture("cam_a/fwd/0")),
+            HwStep("sweep", Emit("cam_a_done")),
+            HwStep("belt", ConveyorCommand.move_by(-0.1, 0.05)),
+            HwStep("belt", ConveyorCommand.move_to(0.0, 0.05)),
+        ),
+    ),
     HwCommandSequence(
         devices={"camera": "camera", "jaw": "gripper"},
         name="inspect and release",

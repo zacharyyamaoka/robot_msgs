@@ -13,10 +13,14 @@ from robot_msgs._core import FrozenDict, Msg, set_field
 from robot_msgs.behavior.bt_state import _frozen_json
 from robot_msgs.control.joint_command import JointCommandSequence, Settled
 from robot_msgs.control.primitives import Command, Condition
+from robot_msgs.control.trigger import ConveyorCommand, Emit, WaitFor
 from robot_msgs.sensor.capture import Capture
 
 JOINTS, CAMERA, GRIPPER = "joints", "camera", "gripper"
-DeviceKind = Literal["joints", "camera", "gripper"]
+# 0.14 (PEP 0002): a belt, a signal publisher (a detector over a camera stream, an encoder) and a named trigger channel.
+CONVEYOR, SENSOR, TRIGGER = "conveyor", "sensor", "trigger"
+DeviceKind = Literal["joints", "camera", "gripper", "conveyor", "sensor", "trigger"]
+DEVICE_KINDS = (JOINTS, CAMERA, GRIPPER, CONVEYOR, SENSOR, TRIGGER)
 
 
 @dataclass(frozen=True, eq=False, repr=False)
@@ -48,9 +52,14 @@ class Configure(Msg):
         set_field(self, "value", _frozen_json(value, "Configure.value"))
 
 
-HwMessage = JointCommandSequence | Capture | GripperCommand | Configure
-_MESSAGE_TYPES = (JointCommandSequence, Capture, GripperCommand, Configure)
-_KIND_FOR = {JointCommandSequence: JOINTS, Capture: CAMERA, GripperCommand: GRIPPER}
+HwMessage = JointCommandSequence | Capture | GripperCommand | Configure | ConveyorCommand | WaitFor | Emit
+_MESSAGE_TYPES = (JointCommandSequence, Capture, GripperCommand, Configure, ConveyorCommand, WaitFor, Emit)
+_KIND_FOR = {
+    JointCommandSequence: JOINTS, Capture: CAMERA, GripperCommand: GRIPPER, ConveyorCommand: CONVEYOR, Emit: TRIGGER,
+}
+# WHY these are skipped when a capture looks back for its settled joint sequence: they never move the arm, so an
+# arm that settled before a belt jog and a detector wait is still settled at the capture (0.14).
+_ARM_NEUTRAL = (ConveyorCommand, WaitFor, Emit)
 _MOVING_MODES = {"position", "move_by", "velocity", "follow", "effort", "effort_ramp", "excite", "relay"}
 
 
@@ -80,7 +89,7 @@ class HwCommandSequence(Msg):
         for address, kind in self.devices.items():
             if not isinstance(address, str) or not address.strip():
                 raise ValueError("HwCommandSequence.devices keys must be non-empty strings")
-            if kind not in (JOINTS, CAMERA, GRIPPER):
+            if kind not in DEVICE_KINDS:
                 raise ValueError(f"device {address!r}: unknown kind {kind!r}")
         steps = tuple(self.steps)
         if any(type(step) is not HwStep for step in steps):
@@ -97,10 +106,26 @@ def summarize(plan: HwCommandSequence) -> str:
         message = step.message
         if isinstance(message, JointCommandSequence):
             detail = f"{message.name or 'joint sequence'} ({len(message.primitives)} primitives)"
+        elif isinstance(message, WaitFor):
+            guards = f" {message.mode} ".join(_guard_text(guard) for guard in message.until)
+            label = f"wait {message.name}" if message.name else "wait"
+            detail = f"{label} until {guards} (timeout {message.timeout_s:g} s)"
         else:
             detail = repr(message)
         lines.append(f"{index}. {step.address} [{plan.devices.get(step.address, 'undeclared')}] {detail}")
     return "\n".join(lines)
+
+
+def _guard_text(guard: object) -> str:
+    if hasattr(guard, "op"):
+        return f"{guard.signal} {guard.op} {guard.threshold:g}"
+    return f"|Δ{guard.signal}| >= {guard.at_least:g}"
+
+
+def signal_address(signal: str, devices: Mapping[str, str]) -> str | None:
+    """The declared device a ``"<device>/<name>"`` signal belongs to (the longest matching address), or None."""
+    owners = [address for address in devices if signal.startswith(address + "/")]
+    return max(owners, key=len) if owners else None
 
 
 def _settle_routes(sequence: JointCommandSequence) -> tuple[tuple[Settled, ...], ...]:
@@ -211,6 +236,7 @@ def check(plan: HwCommandSequence, description: object = None) -> list[tuple[str
     tags = set()
     has_joints = JOINTS in plan.devices.values()
     previous = None
+    running: dict[str, int] = {}  # conveyor address -> step index that left it running
     for index, step in enumerate(plan.steps, start=1):
         message = step.message
         context = f"step {index} ({step.address})"
@@ -219,6 +245,15 @@ def check(plan: HwCommandSequence, description: object = None) -> list[tuple[str
         expected = _KIND_FOR.get(type(message))
         if expected is not None and step.address in plan.devices and plan.devices[step.address] != expected:
             errors.append(("kind", f"{context}: {type(message).__name__} needs device kind {expected!r}"))
+        if isinstance(message, ConveyorCommand):
+            if message.mode == "run" and message.velocity != 0.0:
+                running[step.address] = index
+            else:
+                running.pop(step.address, None)
+        if isinstance(message, WaitFor):
+            for signal in message.signals:
+                if signal_address(signal, plan.devices) is None:
+                    errors.append(("signal", f"{context}: signal {signal!r} names no declared device"))
         if isinstance(message, Capture):
             if message.tag in tags:
                 errors.append(("capture_tag", f"{context}: duplicate tag {message.tag!r}"))
@@ -233,5 +268,8 @@ def check(plan: HwCommandSequence, description: object = None) -> list[tuple[str
         if isinstance(message, JointCommandSequence) and description is not None:
             source = description.get(step.address) if isinstance(description, Mapping) else description
             errors.extend(_joint_problems(message, source, context))
-        previous = step
+        if not isinstance(message, _ARM_NEUTRAL):
+            previous = step
+    for address, index in running.items():
+        errors.append(("conveyor_running", f"step {index} ({address}): the plan ends with the belt still running"))
     return errors

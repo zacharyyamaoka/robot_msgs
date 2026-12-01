@@ -24,6 +24,12 @@ how a plan ends (sim2real MockConfig: state = command) jumps its clock there ins
 `hw.backend.play_sequence(hw, sequence, max_seconds=...)`; a `SequenceRun` back is the run, None means "tick it as usual". It is only
 asked when nothing needs the ticks: no caller `controller`, no `on_tick`, not paced. The HardwareBackend protocol is unchanged (an
 optional method, like `supports_heat`), so every other backend and every caller's code stay as they were.
+
+WHY run_hw_sequence also plays belt moves and trigger waits (0.14, PEP 0002; Zach, 2026-12-01): "keep the skill simpler: it
+outputs the static description and our more general hwCommandController executes it ... you just need to extend it to deal
+with triggers." A `ConveyorCommand` goes to the device's ``convey(command)``; a ``run`` returns at once, so the belt keeps
+moving while a `WaitFor` polls ``signals()`` on the devices its guards name, until they hold, a ``fail_when`` guard holds, or
+``timeout_s`` passes on the runner's `clock`. Any belt the plan left running is stopped when a step fails.
 """
 
 from __future__ import annotations
@@ -35,13 +41,16 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from robot_msgs.control.hardware_interface import BackendUnavailable
-from robot_msgs.control.hw_sequence import Configure, GripperCommand, HwCommandSequence, _settle_routes, check
+from robot_msgs.control.hw_sequence import (
+    CONVEYOR, TRIGGER, Configure, GripperCommand, HwCommandSequence, _settle_routes, check, signal_address,
+)
 from robot_msgs.control.joint_command import JointCommandSequence
 from robot_msgs.control.joint_command_controller import JointCommandController, JointCommandResult
 from robot_msgs.control.primitives import Command
-from robot_msgs.control.recording import CaptureRecord, ConfigurationRecord, Recording
+from robot_msgs.control.recording import CaptureRecord, ConfigurationRecord, Recording, TriggerRecord
 from robot_msgs.control.servo_command import ServoCommand
 from robot_msgs.control.servo_state import ServoState
+from robot_msgs.control.trigger import ConveyorCommand, Emit, WaitFor
 from robot_msgs.sensor.capture import Capture
 
 
@@ -156,7 +165,7 @@ def run_sequence(hw: Any, sequence: JointCommandSequence, *, controller: JointCo
 
 def _channel(device: Any, name: str):
     method = getattr(device, name, None)
-    if name in ("capture", "grip") and not callable(method):
+    if name in ("capture", "grip", "convey", "signals") and not callable(method):
         method = getattr(getattr(device, "backend", None), name, None)
     if not callable(method):
         raise TypeError(f"device does not implement {name}")
@@ -168,12 +177,26 @@ def _admission_error(devices: Mapping[str, Any], plan: HwCommandSequence) -> str
     if problems:
         return "; ".join(why for _, why in problems)
     for step in plan.steps:
+        message = step.message
+        # WHY a trigger channel may be unbound: the runner itself counts and records emitted triggers.
+        if plan.devices.get(step.address) == TRIGGER and step.address not in devices:
+            continue
         if step.address not in devices:
             return f"device {step.address!r} is not connected"
         device = devices[step.address]
-        message = step.message
         try:
-            if isinstance(message, JointCommandSequence):
+            if isinstance(message, WaitFor):
+                for signal in message.signals:
+                    address = signal_address(signal, plan.devices)
+                    if plan.devices[address] == TRIGGER and address not in devices:
+                        continue
+                    if address not in devices:
+                        return f"device {address!r} (signal {signal!r}) is not connected"
+                    if plan.devices[address] != TRIGGER:
+                        _channel(devices[address], "signals")
+            elif isinstance(message, Emit):
+                pass
+            elif isinstance(message, JointCommandSequence):
                 _channel(device, "read")
                 _channel(device, "write")
                 unknown = set(message.joints) - set(device.joint_names)
@@ -183,7 +206,9 @@ def _admission_error(devices: Mapping[str, Any], plan: HwCommandSequence) -> str
                 if not math.isfinite(period) or period <= 0:
                     return f"device {step.address!r} has an invalid joint period"
             else:
-                channel = {Capture: "capture", GripperCommand: "grip", Configure: "configure"}[type(message)]
+                channel = {
+                    Capture: "capture", GripperCommand: "grip", Configure: "configure", ConveyorCommand: "convey",
+                }[type(message)]
                 _channel(device, channel)
         except (AttributeError, TypeError, ValueError) as error:
             return f"device {step.address!r}: {error}"
@@ -205,12 +230,65 @@ def _settle_residual(sequence: JointCommandSequence, state: ServoState) -> float
     return min(residuals)
 
 
-def run_hw_sequence(devices: Mapping[str, Any], plan: HwCommandSequence) -> Recording:
+class _Triggers:
+    """The runner's view of named signals: device ``signals()`` plus the counts of triggers it emitted."""
+
+    def __init__(self, devices: Mapping[str, Any], plan: HwCommandSequence):
+        self.devices = devices
+        self.plan = plan
+        self.emitted: dict[str, float] = {}
+
+    def read(self, names: tuple[str, ...]) -> dict[str, float]:
+        out: dict[str, float] = {}
+        for address in dict.fromkeys(signal_address(name, self.plan.devices) for name in names):
+            out.update(self.read_device(address))
+        return out
+
+    def read_device(self, address: str) -> dict[str, float]:
+        out = {name: count for name, count in self.emitted.items() if name.startswith(address + "/")}
+        device = self.devices.get(address)
+        if device is not None and (self.plan.devices[address] != TRIGGER or callable(getattr(device, "signals", None))):
+            out.update({f"{address}/{key}": float(value) for key, value in dict(_channel(device, "signals")()).items()})
+        return out
+
+    def conveyors(self) -> dict[str, float]:
+        out: dict[str, float] = {}
+        for address, kind in self.plan.devices.items():
+            device = self.devices.get(address)
+            if kind == CONVEYOR and device is not None and callable(getattr(device, "signals", None)):
+                out.update(self.read_device(address))
+        return out
+
+
+def _wait(message: WaitFor, triggers: _Triggers, clock: Callable[[], float], sleep: Callable[[float], None]):
+    """Poll until `message` holds, fails or times out: (outcome, stamp, signals, why)."""
+    began = clock()
+    start = triggers.read(message.signals)
+    signals = start
+    while True:
+        now = clock()
+        guard = message.failed(signals, start)
+        if guard is not None:
+            return "failed", now, signals, f"fail_when {guard.signal} held"
+        if message.satisfied(signals, start):
+            return "fired", now, signals, ""
+        if now - began >= message.timeout_s:
+            seen = ", ".join(f"{name}={signals[name]:.4g}" for name in message.signals if name in signals) or "no signals"
+            return "timeout", now, signals, f"timed out after {message.timeout_s:g} s ({seen})"
+        sleep(message.poll_s)
+        signals = triggers.read(message.signals)
+
+
+def run_hw_sequence(devices: Mapping[str, Any], plan: HwCommandSequence, *,
+                    clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep) -> Recording:
     """Run a mixed plan on already-open devices and keep evidence through the first failure.
 
     Cameras supply a blocking capture() returning a stamped frame, and grippers supply a
     blocking grip(GripperCommand). Either channel may live on a HardwareInterface's backend.
-    Settings always go through the interface's configure() readback contract.
+    Settings always go through the interface's configure() readback contract. Conveyors supply
+    convey(ConveyorCommand) (a ``run`` returns at once, the rest block) and may supply signals();
+    sensors supply signals() -> {name: float} for `WaitFor` guards (module WHY). `clock` / `sleep`
+    time the waits; a simulated world passes its own so a sweep runs faster than real time.
     """
     reason = _admission_error(devices, plan)
     if reason:
@@ -218,49 +296,87 @@ def run_hw_sequence(devices: Mapping[str, Any], plan: HwCommandSequence) -> Reco
     captures = {}
     configurations = []
     runs = []
+    trigger_log: list[TriggerRecord] = []
+    triggers = _Triggers(devices, plan)
     settings: dict[str, dict[str, object]] = {}
+    running: set[str] = set()  # conveyors this run left moving, stopped if a step fails
     previous_joints = None
-    for index, step in enumerate(plan.steps, start=1):
-        device = devices[step.address]
-        message = step.message
-        try:
-            if isinstance(message, Capture):
-                joint_state = residual = None
-                if previous_joints is not None:
-                    previous_plan, state = previous_joints
-                    residual = _settle_residual(previous_plan, state)
-                    joint_state = state.joint_state()
-                frame = _channel(device, "capture")()
-                stamp = getattr(getattr(frame, "header", None), "stamp", None)
-                if stamp is None:
-                    stamp = joint_state.header.stamp if joint_state is not None else time.monotonic()
-                captures[message.tag] = CaptureRecord(
-                    frame, joint_state, float(stamp), residual, settings.get(step.address, {}),
-                )
-                previous_joints = None
-            elif isinstance(message, Configure):
-                readback = _channel(device, "configure")(**{message.key: message.value})
-                if message.key not in readback:
-                    raise ValueError(f"configure did not read back {message.key!r}")
-                configuration = ConfigurationRecord(step.address, message.key, readback)
-                configurations.append(configuration)
-                settings.setdefault(step.address, {}).update(configuration.readback)
-                previous_joints = None
-            elif isinstance(message, GripperCommand):
-                if _channel(device, "grip")(message) is False:
-                    raise RuntimeError("gripper refused the command")
-                previous_joints = None
-            else:
-                run = run_sequence(device, message)
-                runs.append(run)
-                if run.status != "done" or run.result is None or run.result.status != "done":
-                    detail = getattr(run.result, "reason", None) or run.status
-                    raise RuntimeError(f"joint sequence ended: {detail}")
-                previous_joints = message, run.states[-1]
-        except Exception as error:
-            reason = f"step {index} ({step.address}, {type(message).__name__}): {error}"
-            return Recording(captures, tuple(runs), "aborted", reason, tuple(configurations))
-    return Recording(captures, tuple(runs), configurations=tuple(configurations))
+
+    def stop_running() -> None:
+        for address in sorted(running):
+            try:
+                _channel(devices[address], "convey")(ConveyorCommand.stop())
+            except Exception:  # noqa: BLE001 - keep the first failure as the reason; try every belt
+                pass
+        running.clear()
+
+    try:
+        for index, step in enumerate(plan.steps, start=1):
+            device = devices.get(step.address)
+            message = step.message
+            try:
+                if isinstance(message, WaitFor):
+                    outcome, stamp, signals, why = _wait(message, triggers, clock, sleep)
+                    trigger_log.append(TriggerRecord(message.name or f"step {index}", index, stamp, outcome, signals))
+                    if outcome == "failed" or (outcome == "timeout" and message.on_timeout == "abort"):
+                        raise TimeoutError(f"wait {message.name!r} {why}" if message.name else f"wait {why}")
+                elif isinstance(message, Emit):
+                    name = f"{step.address}/{message.name}"
+                    triggers.emitted[name] = triggers.emitted.get(name, 0.0) + 1.0
+                    if device is not None and callable(getattr(device, "emit", None)):
+                        device.emit(message.name, dict(message.payload))
+                    trigger_log.append(TriggerRecord(
+                        message.name, index, clock(), "emitted", triggers.conveyors(), message.payload,
+                    ))
+                elif isinstance(message, ConveyorCommand):
+                    if _channel(device, "convey")(message) is False:
+                        raise RuntimeError("conveyor refused the command")
+                    if message.mode == "run" and message.velocity != 0.0:
+                        running.add(step.address)
+                    else:
+                        running.discard(step.address)
+                elif isinstance(message, Capture):
+                    joint_state = residual = None
+                    if previous_joints is not None:
+                        previous_plan, state = previous_joints
+                        residual = _settle_residual(previous_plan, state)
+                        joint_state = state.joint_state()
+                    belt = triggers.conveyors()
+                    frame = _channel(device, "capture")()
+                    stamp = getattr(getattr(frame, "header", None), "stamp", None)
+                    if stamp is None:
+                        stamp = joint_state.header.stamp if joint_state is not None else clock()
+                    captures[message.tag] = CaptureRecord(
+                        frame, joint_state, float(stamp), residual, settings.get(step.address, {}), belt,
+                    )
+                    previous_joints = None
+                elif isinstance(message, Configure):
+                    readback = _channel(device, "configure")(**{message.key: message.value})
+                    if message.key not in readback:
+                        raise ValueError(f"configure did not read back {message.key!r}")
+                    configuration = ConfigurationRecord(step.address, message.key, readback)
+                    configurations.append(configuration)
+                    settings.setdefault(step.address, {}).update(configuration.readback)
+                    previous_joints = None
+                elif isinstance(message, GripperCommand):
+                    if _channel(device, "grip")(message) is False:
+                        raise RuntimeError("gripper refused the command")
+                    previous_joints = None
+                else:
+                    run = run_sequence(device, message)
+                    runs.append(run)
+                    if run.status != "done" or run.result is None or run.result.status != "done":
+                        detail = getattr(run.result, "reason", None) or run.status
+                        raise RuntimeError(f"joint sequence ended: {detail}")
+                    previous_joints = message, run.states[-1]
+            except Exception as error:
+                stop_running()
+                reason = f"step {index} ({step.address}, {type(message).__name__}): {error}"
+                return Recording(captures, tuple(runs), "aborted", reason, tuple(configurations), tuple(trigger_log))
+    except BaseException:  # an interrupt (Ctrl-C) never leaves a belt running
+        stop_running()
+        raise
+    return Recording(captures, tuple(runs), configurations=tuple(configurations), triggers=tuple(trigger_log))
 
 
 __all__ = ["SequenceRun", "paced", "run_sequence", "run_hw_sequence"]
