@@ -266,8 +266,8 @@ def tree_repo(make_repo, *, rows=None) -> Repo:
     )
 
 
-def wiring_of(**slots: object):
-    return dataclasses.make_dataclass("Wiring", list(slots))(**slots)
+def wiring_of(**parts: object):
+    return dataclasses.make_dataclass("Wiring", list(parts))(**parts)
 
 
 def real_test_functions_in(path: Path) -> list[str]:
@@ -394,17 +394,17 @@ def test_defect_a_frozen_choice_can_be_rewritten_through_its_arguments(language,
 
 
 # --------------------------------------------------------------------------------------------
-# One slot, two answers; a part that runs C++ while the record says python
+# One part, two answers; a part that runs C++ while the record says python
 # --------------------------------------------------------------------------------------------
 
 
-def test_defect_a_slot_chosen_twice_with_different_answers_keeps_only_the_last(
+def test_defect_a_part_chosen_twice_with_different_answers_keeps_only_the_last(
     language, make_repo
 ):
     """DEFECT. Contract 4: "The choice is made once, before the first tick. Nothing switches
     language during a run"; contract 3 refuses last-wins for two rows of one part. Two builds
-    under one slot with different answers leave one row, the last: a C++ part is running while
-    the record says the slot ran Python (and the other way round in the other order)."""
+    under one part with different answers leave one row, the last: a C++ part is running while
+    the record says the part ran Python (and the other way round in the other order)."""
     repo = tree_repo(make_repo)
     factory = repo.module("factory")
     line = language.Language("cpp")
@@ -413,21 +413,21 @@ def test_defect_a_slot_chosen_twice_with_different_answers_keeps_only_the_last(
     try:
         second = line.build("tree", factory.tree_controller, "repo", "Untickable")
     except ValueError:
-        return  # refusing a second, different answer for one slot is honest
+        return  # refusing a second, different answer for one part is honest
     assert second["engine"] == "python"
-    ran = sorted(row["ran"] for row in line.rows() if row["slot"] == "tree")
+    ran = sorted(row["ran"] for row in line.rows() if row["part"] == "tree")
     assert ran == ["cpp", "python"], f"a C++ tree is running, the record says only: {ran}"
 
 
-def test_held_a_slot_chosen_twice_with_the_same_answer_is_one_row(language, make_repo):
-    """HELD. Choosing a slot again with the same answer (a cell that is reset) keeps one row."""
+def test_held_a_part_chosen_twice_with_the_same_answer_is_one_row(language, make_repo):
+    """HELD. Choosing a part again with the same answer (a cell that is reset) keeps one row."""
     repo = tree_repo(make_repo)
     factory = repo.module("factory")
     line = language.Language("cpp")
     for _ in range(2):
         assert line.build("tree", factory.tree_controller, "repo", "PickLoop")["engine"] == "cpp"
     (row,) = line.rows()
-    assert (row["slot"], row["ran"]) == ("tree", "cpp")
+    assert (row["part"], row["ran"]) == ("tree", "cpp")
     assert line.report().splitlines()[0] == "language: asked cpp; 1 of 1 parts ran C++"
 
 
@@ -435,7 +435,7 @@ def test_defect_a_field_built_through_the_line_under_another_name_is_recorded_as
     language, make_repo
 ):
     """DEFECT. Contract 2, rows(table): "every field that was NOT chosen through this object is
-    listed too". A field whose value this very object built (slot "jtc", field "left_jtc") is
+    listed too". A field whose value this very object built (part "jtc", field "left_jtc") is
     listed as "never offered to the line", `ran: python`, with the C++ twin as its target. In
     strict mode the same table is refused with "it runs Python where cpp was asked"."""
     repo = mover_repo(make_repo)
@@ -446,7 +446,7 @@ def test_defect_a_field_built_through_the_line_under_another_name_is_recorded_as
     try:
         rows = line.rows(wiring)
     except ValueError:
-        return  # refusing a table whose field and slot names differ is honest
+        return  # refusing a table whose field and part names differ is honest
     lying = [
         row
         for row in rows
@@ -733,7 +733,7 @@ class Planner:
 
 
 class PlannerCpp:
-    def plan(self, start, goal):  # not callable: the slot calls planner(start, goal)
+    def plan(self, start, goal):  # not callable: the part calls planner(start, goal)
         return ("cpp", start, goal)
 '''
 
@@ -988,8 +988,8 @@ def test_held_the_declarations_are_read_again_at_every_choice(language, make_rep
     with pytest.raises(ValueError, match="robot-sdk.toml"):
         line.choose("fifth", Mover)
 
-    record = {row["slot"]: row for row in line.rows()}
-    assert [record[slot]["ran"] for slot in ("first", "second", "third", "fourth")] == [
+    record = {row["part"]: row for row in line.rows()}
+    assert [record[part]["ran"] for part in ("first", "second", "third", "fourth")] == [
         "cpp",
         "python",
         "cpp",
@@ -1003,17 +1003,17 @@ def test_held_the_declarations_are_read_again_at_every_choice(language, make_rep
 # --------------------------------------------------------------------------------------------
 
 
-def test_held_the_report_counts_only_what_ran_cpp_when_slots_are_overridden(
+def test_held_the_report_counts_only_what_ran_cpp_when_parts_are_overridden(
     language, make_repo
 ):
-    """HELD. A slot the line names python is counted as Python whatever its row says, also
+    """HELD. A part the line names python is counted as Python whatever its row says, also
     through a dotted ancestor, and a line whose default is python counts its one C++ part."""
     repo = mover_repo(make_repo)
     Mover, MoverCpp = repo.module("reference").Mover, repo.module("twin").MoverCpp
     Language = language.Language
 
     line = Language.of({"*": "cpp", "jtc": "python", "arm": "python"})
-    built = [line.build(slot, Mover) for slot in ("jtc", "arm.left", "spare")]
+    built = [line.build(part, Mover) for part in ("jtc", "arm.left", "spare")]
     assert [type(part) for part in built] == [Mover, Mover, MoverCpp]
     assert line.report().splitlines()[0] == "language: asked cpp; 1 of 3 parts ran C++"
     assert [row["as_asked"] for row in line.rows()] == [True, True, True]
@@ -1046,7 +1046,7 @@ def test_held_strict_refuses_a_table_field_that_is_none(language, make_repo):
 
     line = Language("cpp")
     wiring = wiring_of(jtc=line.build("jtc", Mover), camera=None)
-    camera = {row["slot"]: row for row in line.rows(wiring)}["camera"]
+    camera = {row["part"]: row for row in line.rows(wiring)}["camera"]
     assert (camera["ran"], camera["as_asked"]) == ("python", False)
     assert json.dumps(line.rows(wiring))
 
@@ -1129,8 +1129,8 @@ def test_defect_find_hands_like_keras_a_so_path_it_cannot_locate(
 # ============================================================================================
 
 
-def by_slot(rows) -> dict:
-    return {row["slot"]: row for row in rows}
+def by_part(rows) -> dict:
+    return {row["part"]: row for row in rows}
 
 
 # --------------------------------------------------------------------------------------------
@@ -1216,7 +1216,7 @@ def test_r2_defect_a_declared_cpp_twin_is_recorded_as_running_python(language, m
     (part,) = (getattr(wiring, field.name) for field in dataclasses.fields(wiring))
     assert type(part) is twin.MoverCpp and part.tick(1, 2)[0] == "cpp", "what really runs"
     lying = [
-        (r["slot"], r["why"]) for r in rows if r["target"] == declared and r["ran"] == "python"
+        (r["part"], r["why"]) for r in rows if r["target"] == declared and r["ran"] == "python"
     ]
     assert not lying, f"{first!r}; a row says the declared C++ twin ran Python: {lying}"
 
@@ -1227,7 +1227,7 @@ def test_r2_defect_the_line_names_a_field_python_and_the_field_runs_cpp_unreport
     """DEFECT. Contract 4: "A key on the line that named no part (a typo such as `jct=`) raises
     ValueError when rows()/report() is made"; contract 5: `as_asked`. The user reads the part
     names off the wiring table and writes LANGUAGE = {"*": "cpp", "left_jtc": "python"}. The
-    cell builds that field under the slot name "jtc", so the field runs C++ against the line's
+    cell builds that field under the part name "jtc", so the field runs C++ against the line's
     own word. The key counts as "named a part" (the field exists), the field counts as "that
     part, not a new row" (round 1's fix), and the result is a report with one row, `as_asked:
     True`, no mention of left_jtc and no error. Strict passes as well."""
@@ -1241,10 +1241,10 @@ def test_r2_defect_the_line_names_a_field_python_and_the_field_runs_cpp_unreport
             rows = line.rows(wiring)
         except (ValueError, language.NoImplementation):
             continue  # refusing (the key named no chosen part, or the field is not as asked)
-        told = [r for r in rows if r["slot"] == "left_jtc" or not r["as_asked"]]
+        told = [r for r in rows if r["part"] == "left_jtc" or not r["as_asked"]]
         assert told, (
             f'strict={strict}: the line says left_jtc="python", the field left_jtc runs C++, '
-            f"and the record never says so: {[(r['slot'], r['asked'], r['ran']) for r in rows]}"
+            f"and the record never says so: {[(r['part'], r['asked'], r['ran']) for r in rows]}"
         )
 
 
@@ -1404,11 +1404,11 @@ def test_r2_defect_the_report_says_cpp_for_a_field_that_holds_the_python_referen
 ):
     """DEFECT (what the table check owes; the integrator rules). Contract 1: `report(wiring)`
     is printed "before the first tick: asked, ran, why, per part"; contract 4, strict: "refuse
-    to start if any part would not run what was asked". A field whose name is a chosen slot is
+    to start if any part would not run what was asked". A field whose name is a chosen part is
     never looked at. A cell that builds `jtc` through the line and then, a refactor later,
     rebuilds the field directly (`Wiring(jtc=Mover(...))`) runs the Python reference; the
     strict line reports `jtc ran cpp`, "1 of 1 parts ran C++". The line holds the object it
-    built under that slot (it matches other fields against it by identity), and the table
+    built under that part (it matches other fields against it by identity), and the table
     holds another one."""
     repo = mover_repo(make_repo)
     reference, twin = repo.module("reference"), repo.module("twin")
@@ -1418,7 +1418,7 @@ def test_r2_defect_the_report_says_cpp_for_a_field_that_holds_the_python_referen
     wiring = wiring_of(jtc=reference.Mover())  # the table that runs holds a Python Mover
     assert wiring.jtc is not built and wiring.jtc.tick(1, 2)[0] == "python", "what really runs"
     try:
-        row = by_slot(line.rows(wiring))["jtc"]
+        row = by_part(line.rows(wiring))["jtc"]
         first = line.report(wiring).splitlines()[0]
     except (ValueError, language.NoImplementation):
         return  # refusing a table whose field is not what the line built is honest
@@ -1828,7 +1828,7 @@ def test_r2_defect_a_nested_cpp_argument_is_shared_so_the_second_load_runs_pytho
     With `cpp_arguments = { options = { engine = "cpp" } }` every load() hands the factory the
     SAME inner dict. A factory that consumes it (`options.pop("engine", ...)`) builds C++ the
     first time and Python the second, from one Choice, while the record says `ran: cpp` and
-    the row's own `arguments` quietly becomes `{"options": {}}`. (Building the slot again
+    the row's own `arguments` quietly becomes `{"options": {}}`. (Building the part again
     through the line is refused instead, with "already chosen to run cpp ...; choosing it
     again would run cpp": the fresh choice no longer equals the rewritten one.) The same inner
     dict is handed out by rows(), so editing languages.json's data in memory rewrites what the
@@ -1948,10 +1948,10 @@ def test_r2_held_no_wrapper_or_positional_argument_overrides_a_cpp_arguments_row
     assert loaded("repo", "PickLoop")["engine"] == "cpp"
 
 
-def test_r2_held_a_slot_built_again_after_its_parity_test_vanished_is_refused(
+def test_r2_held_a_part_built_again_after_its_parity_test_vanished_is_refused(
     language, make_repo
 ):
-    """HELD. One slot, two builds, and the declarations changed between them (the parity file
+    """HELD. One part, two builds, and the declarations changed between them (the parity file
     was deleted): the second answer would be Python, and it is refused, not recorded over the
     first. The record keeps the one C++ row."""
     repo = mover_repo(make_repo)
@@ -1962,7 +1962,7 @@ def test_r2_held_a_slot_built_again_after_its_parity_test_vanished_is_refused(
     with pytest.raises(ValueError, match="already chosen"):
         line.build("jtc", reference.Mover)
     assert len(reference.CALLS) == 0 and len(twin.CALLS) == 1, "the second build built nothing"
-    assert [(row["slot"], row["ran"]) for row in line.rows()] == [("jtc", "cpp")]
+    assert [(row["part"], row["ran"]) for row in line.rows()] == [("jtc", "cpp")]
 
 
 def test_r2_held_a_parity_entry_that_matches_no_test_never_counts(language, make_repo):

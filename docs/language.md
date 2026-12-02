@@ -62,7 +62,7 @@ print(language.report(wiring))                     # every field of the table ge
 
 Given the table, the report also lists every field that was built without the line ("bound
 directly on the table") and says what that field really holds. `rows()` is the same record as
-JSON: `slot`, `asked`, `ran`, `target` (what was loaded), `why`, `parity` (the one test file
+JSON: `part`, `asked`, `ran`, `target` (what was loaded), `why`, `parity` (the one test file
 that made C++ count) and its `parity_sha256`, and `as_asked`. Write it to its own file beside the run's other results.
 
 Keys on the line: `"*"` is every part; a part's own name (the first argument of `build` or

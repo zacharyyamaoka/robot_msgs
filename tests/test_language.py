@@ -182,7 +182,7 @@ MOVER_ROW = {
 }
 
 PLANNER = '''\
-"""A function slot: the Python reference."""
+"""A function part: the Python reference."""
 
 CALLS = []
 
@@ -195,7 +195,7 @@ def plan(start, goal, limits=None):
 
 def planner_cpp_source(parameters: str = "start, goal, limits=None") -> str:
     return (
-        '"""A function slot: the C++ twin (plain Python standing in for a ctypes call)."""\n\n'
+        '"""A function part: the C++ twin (plain Python standing in for a ctypes call)."""\n\n'
         "CALLS = []\n\n\n"
         f"def plan_cpp({parameters}):\n"
         "    CALLS.append(1)\n"
@@ -269,7 +269,7 @@ def rank(items):
 '''
 
 NEEDS = '''\
-"""What one slot of a wiring table needs of whatever is bound to it."""
+"""What one part of a wiring table needs of whatever is bound to it."""
 from typing import Protocol
 
 
@@ -310,9 +310,9 @@ LAYOUTS = {
 }
 
 START = object()  # a build argument that is not JSON: it reaches the constructor, never the record
-SLOT = "left_jtc"
+PART = "left_jtc"
 LACKS = "the C++ implementation lacks: "
-RECORD_KEYS = {"slot", "asked", "ran", "target", "why", "parity", "parity_sha256", "as_asked"}
+RECORD_KEYS = {"part", "asked", "ran", "target", "why", "parity", "parity_sha256", "as_asked"}
 # Where a robot_controllers source checkout sits on a development machine: beside this
 # repository, or in the home folder.
 REAL_CHECKOUTS = (
@@ -440,15 +440,15 @@ def stack_repo(make_repo, *, modules=None, rows=None, without: Sequence[str] = (
     )
 
 
-def wiring_of(**slots: object):
-    """A cell's wiring table as a dataclass instance: one field per slot."""
-    return dataclasses.make_dataclass("Wiring", list(slots))(**slots)
+def wiring_of(**parts: object):
+    """A cell's wiring table as a dataclass instance: one field per part."""
+    return dataclasses.make_dataclass("Wiring", list(parts))(**parts)
 
 
-def by_slot(rows: list[dict]) -> dict[str, dict]:
-    slots = [row["slot"] for row in rows]
-    assert len(slots) == len(set(slots)), f"one row per part, got {slots}"
-    return {row["slot"]: row for row in rows}
+def by_part(rows: list[dict]) -> dict[str, dict]:
+    parts = [row["part"] for row in rows]
+    assert len(parts) == len(set(parts)), f"one row per part, got {parts}"
+    return {row["part"]: row for row in rows}
 
 
 def lacking(why: str) -> set[str]:
@@ -468,34 +468,34 @@ def fallback(language_module, repo: Repo, *, needs=None) -> str:
     """Asks for C++ for the Mover where C++ does not count, and returns the why.
 
     Mixed mode (the default): the Python reference runs and the row records why. Strict: the
-    same reason is refused at the slot's own call, before anything is built."""
+    same reason is refused at the part's own call, before anything is built."""
     reference, twin = repo.module("reference"), repo.module("twin")
     extra = {} if needs is None else {"needs": needs}
 
     language = language_module.Language("cpp")
-    built = language.build(SLOT, reference.Mover, START, speed=0.25, **extra)
+    built = language.build(PART, reference.Mover, START, speed=0.25, **extra)
     assert type(built) is reference.Mover, "mixed mode runs the Python reference"
     assert reference.CALLS == [((START,), {"speed": 0.25})]
     assert twin.CALLS == []
     (row,) = language.rows()
-    assert (row["slot"], row["asked"], row["ran"]) == (SLOT, "cpp", "python")
+    assert (row["part"], row["asked"], row["ran"]) == (PART, "cpp", "python")
     assert row["as_asked"] is False
     assert row["target"] == repo.target("reference:Mover")
     why = row["why"]
     assert isinstance(why, str) and why.strip() and "\n" not in why, "never silent"
 
     choice = language_module.Language("cpp").choose(
-        SLOT, reference.Mover, args=(START,), kwargs={"speed": 0.25}, **extra
+        PART, reference.Mover, args=(START,), kwargs={"speed": 0.25}, **extra
     )
-    assert (choice.slot, choice.asked, choice.language) == (SLOT, "cpp", "python")
+    assert (choice.part, choice.asked, choice.language) == (PART, "cpp", "python")
     assert (choice.target, choice.why) == (repo.target("reference:Mover"), why)
     assert choice.parity == () and dict(choice.arguments) == {}
     assert choice.load() is reference.Mover
 
     strict = language_module.Language("cpp", strict=True)
     with pytest.raises(language_module.NoImplementation) as refusal:
-        strict.build(SLOT, reference.Mover, START, speed=0.25, **extra)
-    assert SLOT in str(refusal.value) and why in str(refusal.value)
+        strict.build(PART, reference.Mover, START, speed=0.25, **extra)
+    assert PART in str(refusal.value) and why in str(refusal.value)
     assert len(reference.CALLS) == 1 and twin.CALLS == [], "strict refuses before building"
     return why
 
@@ -557,14 +557,14 @@ def test_the_signatures_are_the_contracts(language_module):
         ("strict", "keyword", None),
     ]
     assert shape(Language.choose) == [
-        ("slot", "positional", required),
+        ("part", "positional", required),
         ("python", "positional", required),
         ("needs", "keyword", None),
         ("args", "keyword", ()),
         ("kwargs", "keyword", None),
     ]
     assert shape(Language.build) == [
-        ("slot", "positional", required),
+        ("part", "positional", required),
         ("python", "positional", required),
         ("*",),
         ("needs", "keyword", None),
@@ -637,7 +637,7 @@ def test_a_choice_is_a_frozen_record(language_module):
     Choice = language_module.Choice
     assert dataclasses.is_dataclass(Choice)
     names = [field.name for field in dataclasses.fields(Choice)]
-    assert names == ["slot", "asked", "language", "target", "why", "parity", "arguments"]
+    assert names == ["part", "asked", "language", "target", "why", "parity", "arguments"]
 
     choice = Choice("jtc", "cpp", "python", "json:dumps", "one plain sentence")
     assert choice.parity == () and dict(choice.arguments) == {}
@@ -709,8 +709,8 @@ def test_of_dotted_keys_are_node_paths_and_the_nearest_ancestor_wins(language_mo
     line = {"*": "python", "arm": "cpp", "arm.io": "python", "arm.io.left.encoder": "cpp"}
     language = language_module.Language.of(line)
 
-    def asked(slot: str) -> str:
-        return language.choose(slot, reference.Mover).asked
+    def asked(part: str) -> str:
+        return language.choose(part, reference.Mover).asked
 
     assert asked("base") == "python"  # no key of its own, no ancestor: "*"
     assert asked("arm") == "cpp"  # its own key
@@ -783,7 +783,7 @@ def test_asked_python_runs_the_reference_and_says_the_line_said_so(language_modu
     assert reference.CALLS == [((START,), {"speed": 0.25})] and twin.CALLS == []
 
     choice = language.choose("spare", reference.Mover)
-    assert (choice.slot, choice.asked, choice.language) == ("spare", "python", "python")
+    assert (choice.part, choice.asked, choice.language) == ("spare", "python", "python")
     assert choice.target == repo.target("reference:Mover")
     assert choice.why == "the line says python"
     assert choice.parity == () and dict(choice.arguments) == {}
@@ -814,7 +814,7 @@ def test_build_constructs_the_twin_with_the_arguments_when_cpp_counts(language_m
     assert twin.CALLS == [((START, 7), {"speed": 0.25})]
     assert reference.CALLS == []
     (row,) = language.rows()
-    assert (row["slot"], row["asked"], row["ran"]) == ("jtc", "cpp", "cpp")
+    assert (row["part"], row["asked"], row["ran"]) == ("jtc", "cpp", "cpp")
     assert row["as_asked"] is True
     assert row["target"] == repo.target("twin:MoverCpp")
 
@@ -826,7 +826,7 @@ def test_choose_records_the_choice_and_never_builds(language_module, make_repo):
     language = language_module.Language("cpp")
     choice = language.choose("jtc", reference.Mover, args=(START,), kwargs={"speed": 0.25})
     assert isinstance(choice, language_module.Choice)
-    assert (choice.slot, choice.asked, choice.language) == ("jtc", "cpp", "cpp")
+    assert (choice.part, choice.asked, choice.language) == ("jtc", "cpp", "cpp")
     assert choice.target == repo.target("twin:MoverCpp")
     assert isinstance(choice.why, str) and choice.why.strip() and "\n" not in choice.why
     assert isinstance(choice.parity, tuple)
@@ -835,8 +835,8 @@ def test_choose_records_the_choice_and_never_builds(language_module, make_repo):
     assert choice.load() is twin.MoverCpp  # the class itself: nothing built yet
     assert reference.CALLS == [] and twin.CALLS == []
 
-    (row,) = language.rows()  # recorded under its slot
-    assert (row["slot"], row["ran"], row["target"]) == ("jtc", "cpp", choice.target)
+    (row,) = language.rows()  # recorded under its part
+    assert (row["part"], row["ran"], row["target"]) == ("jtc", "cpp", choice.target)
     assert row["why"] == choice.why
 
 
@@ -856,7 +856,7 @@ def test_the_reference_is_a_class_or_its_module_attribute_string(
     assert asked_python.load() is repo.module("reference").Mover
 
 
-def test_a_function_slot_is_chosen_and_loaded_without_being_called(language_module, make_repo):
+def test_a_function_part_is_chosen_and_loaded_without_being_called(language_module, make_repo):
     repo = stack_repo(make_repo)
     planner, planner_cpp = repo.module("planner"), repo.module("planner_cpp")
 
@@ -1234,7 +1234,7 @@ def test_check_4_needs_as_a_protocol_narrows_the_check_to_its_members(language_m
     reference, twin, needs = repo.module("reference"), repo.module("twin"), repo.module("needs")
 
     # Submits has a method and an annotated member the twin lacks; `describe` and `kind` are
-    # missing too, but the slot does not need them
+    # missing too, but the part does not need them
     why = fallback(language_module, repo, needs=needs.Submits)
     assert lacking(why) == {"submit", "active_name"}
 
@@ -1334,7 +1334,7 @@ def test_a_chosen_cpp_constructor_that_raises_is_not_caught(language_module, mak
         language.build("jtc", reference.Mover, START)
     assert reference.CALLS == [], "no fall back to the Python reference"
     assert twin.CALLS == [((START,), {})]
-    assert [(row["slot"], row["ran"]) for row in language.rows()] == [("jtc", "cpp")]
+    assert [(row["part"], row["ran"]) for row in language.rows()] == [("jtc", "cpp")]
 
 
 def test_a_cpp_available_that_raises_is_not_caught(language_module, make_repo):
@@ -1366,11 +1366,11 @@ def test_strict_names_the_part_the_reason_and_both_fixes(language_module, make_r
     strict = language_module.Language("cpp", strict=True)
     reason = LACKS + "submit"
 
-    for call in (strict.choose, strict.build):  # the slot's own call, whichever verb it uses
+    for call in (strict.choose, strict.build):  # the part's own call, whichever verb it uses
         with pytest.raises(language_module.NoImplementation) as refusal:
-            call(SLOT, reference.Mover)
+            call(PART, reference.Mover)
         message = str(refusal.value)
-        assert SLOT in message and reason in message
+        assert PART in message and reason in message
         fixes = message.replace(reason, "")
         assert "python" in fixes, 'one fix: name the part "python" on the line'
         other = ("C++", "parity", "robot-sdk.toml")
@@ -1410,14 +1410,14 @@ def test_rows_are_json_and_carry_what_was_asked_what_ran_and_why(language_module
     assert len(rows) == 3
     for row in rows:
         assert RECORD_KEYS <= set(row)
-        assert all(isinstance(row[key], str) for key in ("slot", "asked", "ran", "target", "why"))
+        assert all(isinstance(row[key], str) for key in ("part", "asked", "ran", "target", "why"))
         assert row["asked"] in ("python", "cpp") and row["ran"] in ("python", "cpp")
         assert row["why"].strip() and "\n" not in row["why"]
         assert isinstance(row["parity"], list)
         assert all(isinstance(name, str) for name in row["parity"])
         assert row["as_asked"] is (row["ran"] == row["asked"])
 
-    record = by_slot(rows)
+    record = by_part(rows)
     jtc, plan, rank = record["jtc"], record["planner"], record["ranker"]
     assert (jtc["asked"], jtc["ran"], jtc["target"]) == ("cpp", "cpp", repo.target("twin:MoverCpp"))
     assert [Path(name).name for name in jtc["parity"]] == ["test_cpp_parity.py"]
@@ -1448,7 +1448,7 @@ def test_the_first_report_line_counts_the_parts_that_ran_cpp(language_module, ma
     assert lines[0] == "language: asked cpp; 1 of 3 parts ran C++"
     for row in language.rows():  # the printed table: one line per part, with its why
         assert any(
-            row["slot"] in line and row["asked"] in line and row["ran"] in line
+            row["part"] in line and row["asked"] in line and row["ran"] in line
             for line in lines[1:]
         ), row
         assert row["why"] in report
@@ -1482,14 +1482,14 @@ def test_with_a_table_every_field_is_a_row_offered_to_the_line_or_not(
     language.choose("spare_jtc", reference.Mover)  # chosen through the line, no field: still a part
 
     rows = language.rows(wiring)
-    record = by_slot(rows)
+    record = by_part(rows)
     assert set(record) == {"jtc", "tree", "planner", "hw", "camera", "events", "spare_jtc"}
-    for slot in ("hw", "camera", "events"):
-        row = record[slot]
+    for part in ("hw", "camera", "events"):
+        row = record[part]
         assert RECORD_KEYS <= set(row)
         assert (row["asked"], row["ran"], row["as_asked"]) == ("cpp", "python", False)
         assert "bound directly on the table" in row["why"]
-    assert [record[slot]["ran"] for slot in ("jtc", "tree", "planner", "spare_jtc")] == [
+    assert [record[part]["ran"] for part in ("jtc", "tree", "planner", "spare_jtc")] == [
         "cpp",
         "cpp",
         "python",
@@ -1498,11 +1498,11 @@ def test_with_a_table_every_field_is_a_row_offered_to_the_line_or_not(
 
     report = language.report(wiring)
     assert report.splitlines()[0] == "language: asked cpp; 3 of 7 parts ran C++"
-    assert all(slot in report for slot in record)
+    assert all(part in report for part in record)
 
     out = tmp_path / "languages.json"  # the separate file a run writes, as the contract spells it
     out.write_text(json.dumps(language.rows(wiring), indent=1))
-    assert by_slot(json.loads(out.read_text())).keys() == record.keys()
+    assert by_part(json.loads(out.read_text())).keys() == record.keys()
 
 
 def test_strict_refuses_a_field_never_offered_unless_the_line_names_it_python(
@@ -1521,10 +1521,10 @@ def test_strict_refuses_a_field_never_offered_unless_the_line_names_it_python(
 
     language = Language("cpp", strict=True, hw="python", camera="python")
     wiring = wiring_of(jtc=language.build("jtc", reference.Mover), hw=object(), camera=object())
-    record = by_slot(language.rows(wiring))
+    record = by_part(language.rows(wiring))
     assert set(record) == {"jtc", "hw", "camera"}
-    for slot in ("hw", "camera"):
-        row = record[slot]
+    for part in ("hw", "camera"):
+        row = record[part]
         assert (row["asked"], row["ran"], row["as_asked"]) == ("python", "python", True)
     assert all(row["as_asked"] is True for row in record.values())
     assert language.report(wiring).splitlines()[0].endswith("; 1 of 3 parts ran C++")
@@ -1564,14 +1564,14 @@ def test_a_key_that_named_a_part_is_never_called_a_typo(language_module, make_re
     language = Language.of({"*": "cpp", "arm": "python"})
     language.choose("arm.io", reference.Mover)
     language.choose("base", reference.Mover)
-    record = by_slot(language.rows())
+    record = by_part(language.rows())
     assert (record["arm.io"]["asked"], record["base"]["asked"]) == ("python", "cpp")
     assert language.report().splitlines()[0] == "language: asked cpp; 1 of 2 parts ran C++"
 
     # a key that names a field of the table, bound directly, is a part too
     language = Language("cpp", hw="python")
     wiring = wiring_of(jtc=language.build("jtc", reference.Mover), hw=object())
-    assert by_slot(language.rows(wiring))["hw"]["asked"] == "python"
+    assert by_part(language.rows(wiring))["hw"]["asked"] == "python"
 
 
 def test_a_far_process_builds_exactly_the_target_it_is_handed(language_module, make_repo):

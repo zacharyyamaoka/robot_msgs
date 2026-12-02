@@ -226,15 +226,15 @@ def mover_repo(make_repo, *, modules=None, rows=None, tests=None, **more) -> Rep
     )
 
 
-def wiring_of(**slots: object):
-    """A cell's wiring table as a dataclass instance: one field per slot."""
-    return dataclasses.make_dataclass("Wiring", list(slots))(**slots)
+def wiring_of(**parts: object):
+    """A cell's wiring table as a dataclass instance: one field per part."""
+    return dataclasses.make_dataclass("Wiring", list(parts))(**parts)
 
 
-def by_slot(rows: list[dict]) -> dict[str, dict]:
-    slots = [row["slot"] for row in rows]
-    assert len(slots) == len(set(slots)), f"one row per part, got {slots}"
-    return {row["slot"]: row for row in rows}
+def by_part(rows: list[dict]) -> dict[str, dict]:
+    parts = [row["part"] for row in rows]
+    assert len(parts) == len(set(parts)), f"one row per part, got {parts}"
+    return {row["part"]: row for row in rows}
 
 
 def whole_word(word: str) -> str:
@@ -266,13 +266,13 @@ def sides_said_unnamed(why: str) -> set[str]:
     return set(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", listed))
 
 
-def runs_python(language, repo: Repo, *, slot: str = "jtc") -> str:
+def runs_python(language, repo: Repo, *, part: str = "jtc") -> str:
     """Asks for C++ for the Mover where C++ must not count, through every door, and returns the
     why: mixed mode runs the Python reference and says why, strict refuses with the same reason,
     find() gives an empty target, and problems() lists the row."""
     reference, target = repo.module("reference"), repo.target("reference:Mover")
     line = language.Language("cpp")
-    built = line.build(slot, reference.Mover)
+    built = line.build(part, reference.Mover)
     (row,) = line.rows()
     assert type(built) is reference.Mover and row["ran"] == "python", (
         f"C++ counts where it must not: {row['why']}"
@@ -281,8 +281,8 @@ def runs_python(language, repo: Repo, *, slot: str = "jtc") -> str:
     assert (row["asked"], row["as_asked"], row["parity"]) == ("cpp", False, [])
     assert isinstance(why, str) and why.strip() and "\n" not in why, "never silent"
     with pytest.raises(language.NoImplementation) as refusal:
-        language.Language("cpp", strict=True).choose(slot, reference.Mover)
-    assert slot in str(refusal.value) and why in str(refusal.value)
+        language.Language("cpp", strict=True).choose(part, reference.Mover)
+    assert part in str(refusal.value) and why in str(refusal.value)
     found = language.find(target)
     assert (found["target"], found["why"]) == ("", why)
     assert any(why in problem for problem in language.problems(repo.name))
@@ -669,7 +669,7 @@ def test_ruling_7_a_field_never_offered_that_is_a_declared_cpp_twin_ran_cpp(
     wiring = wiring_of(jtc=twin.MoverCpp(), hw=object())
     assert wiring.jtc.tick(1, 2)[0] == "cpp", "what really runs"
 
-    record = by_slot(line.rows(wiring))
+    record = by_part(line.rows(wiring))
     jtc, hw = record["jtc"], record["hw"]
     assert (jtc["asked"], jtc["ran"], jtc["as_asked"]) == (word, "cpp", word == "cpp")
     assert jtc["target"] == repo.target("twin:MoverCpp")
@@ -686,7 +686,7 @@ OTHER_SIDE_ON_THE_TABLE = {
 
 
 @pytest.mark.parametrize("case", list(OTHER_SIDE_ON_THE_TABLE))
-def test_ruling_7_a_field_named_after_a_slot_is_recorded_as_what_it_holds(
+def test_ruling_7_a_field_named_after_a_part_is_recorded_as_what_it_holds(
     language, make_repo, case
 ):
     """A cell builds `jtc` through the line and, a refactor later, rebuilds the field directly:
@@ -699,7 +699,7 @@ def test_ruling_7_a_field_named_after_a_slot_is_recorded_as_what_it_holds(
     built = line.build("jtc", kinds["python"])
     assert type(built) is kinds[line_builds]
 
-    as_built = by_slot(line.rows(wiring_of(jtc=built)))["jtc"]
+    as_built = by_part(line.rows(wiring_of(jtc=built)))["jtc"]
     assert (as_built["ran"], as_built["target"], as_built["as_asked"]) == (
         line_builds,
         targets[line_builds],
@@ -708,7 +708,7 @@ def test_ruling_7_a_field_named_after_a_slot_is_recorded_as_what_it_holds(
 
     wiring = wiring_of(jtc=kinds[table_holds]())
     assert wiring.jtc.tick(1, 2)[0] == table_holds, "what really runs"
-    row = by_slot(line.rows(wiring))["jtc"]
+    row = by_part(line.rows(wiring))["jtc"]
     assert (row["asked"], row["ran"], row["as_asked"]) == (word, table_holds, False)
     assert row["target"] == targets[table_holds]
     ran_cpp = int(table_holds == "cpp")
@@ -738,7 +738,7 @@ def test_ruling_8_choose_given_a_library_path_records_ran_cpp_with_that_path(
     """The part IS a compiled block, so C++ runs whatever the line says, and the record says so."""
     line = language.Language(word)
     choice = line.choose("cell.arm", library)
-    assert (choice.slot, choice.asked, choice.language) == ("cell.arm", word, "cpp")
+    assert (choice.part, choice.asked, choice.language) == ("cell.arm", word, "cpp")
     assert choice.target == library and choice.why.strip()
     (row,) = line.rows()
     assert (row["asked"], row["ran"], row["target"]) == (word, "cpp", library)

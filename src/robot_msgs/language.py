@@ -202,7 +202,7 @@ class Choice:
     arguments the row passes (a cpp_arguments row), read-only.
     """
 
-    slot: str
+    part: str
     asked: str
     language: str
     target: str
@@ -242,7 +242,7 @@ def _word(word: object, where: str) -> str:
 
 class Language:
     """The language line. `default` is what every part asks for; `parts` names single parts
-    (keyword = slot name, or a dotted like_keras node path through `Language.of({...})`).
+    (keyword = part name, or a dotted like_keras node path through `Language.of({...})`).
 
     Mixed mode (the default) runs the Python reference wherever C++ does not count and says why
     in the record; `strict=True` refuses instead, at that part's own call.
@@ -252,9 +252,9 @@ class Language:
         self._default = _word(default, "the line's default")
         self._parts = {key: _word(word, f"the line's {key!r}") for key, word in parts.items()}
         self._strict = bool(strict)
-        # slot -> (choice, parity sha256, key on the line that decided it, the reference)
+        # part -> (choice, parity sha256, key on the line that decided it, the reference)
         self._records: dict[str, tuple[Choice, dict[str, str], str, str]] = {}
-        self._built: dict[int, tuple[str, object]] = {}  # id(object) -> (slot, object)
+        self._built: dict[int, tuple[str, object]] = {}  # id(object) -> (part, object)
 
     def __repr__(self) -> str:
         parts = "".join(f", {key!r}: {word!r}" for key, word in self._parts.items())
@@ -298,10 +298,10 @@ class Language:
 
     # -- what one part asks for --------------------------------------------------------------
 
-    def _asked(self, slot: str) -> tuple[str, str]:
+    def _asked(self, part: str) -> tuple[str, str]:
         """(word, key that decided it): the part's own key, else its nearest dotted ancestor,
         else "*"."""
-        key = slot
+        key = part
         while True:
             if key in self._parts:
                 return self._parts[key], key
@@ -311,18 +311,18 @@ class Language:
 
     # -- choose and build ---------------------------------------------------------------------
 
-    def choose(self, slot: str, python, *, needs=None, args: tuple = (), kwargs=None) -> Choice:
-        """Decides what runs for `slot` and records it. Never constructs or calls anything but
+    def choose(self, part: str, python, *, needs=None, args: tuple = (), kwargs=None) -> Choice:
+        """Decides what runs for `part` and records it. Never constructs or calls anything but
         the package's own cpp_available (with `args`/`kwargs`, the part's build arguments).
 
         `python` is the reference: a class, a function or "module:attribute". `needs` (a tuple
-        of names or a typing.Protocol) narrows the same-outside check to what the slot uses.
+        of names or a typing.Protocol) narrows the same-outside check to what the part uses.
         """
         kwargs = dict(kwargs or {})
-        asked, key = self._asked(slot)
+        asked, key = self._asked(part)
         if isinstance(python, str) and _is_library(python):
-            native = _native_choice(slot, asked, python, self._strict)
-            return self._record(slot, native, {}, key, "")
+            native = _native_choice(part, asked, python, self._strict)
+            return self._record(part, native, {}, key, "")
         target, reference = _reference(python)
         with _reading():
             declared = _declared_twin(target, reference)
@@ -332,20 +332,20 @@ class Language:
             # "cpp" would find no row for it and record the same lie.
             twin_of, manifest = declared
             raise ValueError(
-                f"{slot}: {target} is the C++ side of {twin_of}, declared in "
+                f"{part}: {target} is the C++ side of {twin_of}, declared in "
                 f"{manifest.as_posix()}; pass the Python reference {twin_of} and let the line "
                 "choose which side runs"
             )
         sums: dict[str, str] = {}
         if asked == "python":
             why = "the line says python" if key == "*" else f'{key}="python" on the line'
-            choice = Choice(slot, asked, "python", target, why)
+            choice = Choice(part, asked, "python", target, why)
         else:
             with _reading():
                 verdict = _resolve(target, needs=needs, args=tuple(args), kwargs=kwargs)
             if verdict.why is None:
                 choice = Choice(
-                    slot,
+                    part,
                     asked,
                     "cpp",
                     verdict.target,
@@ -358,39 +358,39 @@ class Language:
                 # WHY strict refuses at the part's own call, before anything is built: a speed
                 # or parity number from a stack that silently ran Python is worse than no
                 # number (Zach, 2026-12-02: "for the same inputs we get the same outputs").
-                raise NoImplementation(_refusal(slot, verdict.why))
+                raise NoImplementation(_refusal(part, verdict.why))
             else:
                 # WHY never silent: mixed mode runs the reference, and the record says why, so
                 # "asked cpp" is never mistaken for "ran cpp" (contract section 4).
-                choice = Choice(slot, asked, "python", target, verdict.why)
+                choice = Choice(part, asked, "python", target, verdict.why)
         if reference is not None and choice.language == "python":
             object.__setattr__(choice, "_object", reference)  # load() hands back that object
-        return self._record(slot, choice, sums, key, target)
+        return self._record(part, choice, sums, key, target)
 
-    def _record(self, slot, choice, sums, key, reference) -> Choice:
-        earlier = self._records.get(slot)
+    def _record(self, part, choice, sums, key, reference) -> Choice:
+        earlier = self._records.get(part)
         if earlier is not None and _runs(earlier[0]) != _runs(choice):
-            # WHY refused, never last-wins: one row per slot, so a second, different answer
+            # WHY refused, never last-wins: one row per part, so a second, different answer
             # would leave a part running that the record no longer mentions.
             before = earlier[0]
             raise ValueError(
-                f"{slot} was already chosen to run {before.language} ({before.target}); "
+                f"{part} was already chosen to run {before.language} ({before.target}); "
                 f"choosing it again would run {choice.language} ({choice.target}). The choice "
-                "is made once per run: give the second part its own slot name"
+                "is made once per run: give the second part its own name"
             )
-        self._records[slot] = (choice, sums, key, reference)
+        self._records[part] = (choice, sums, key, reference)
         return choice
 
-    def build(self, slot: str, python, *args, needs=None, **kwargs) -> object:
+    def build(self, part: str, python, *args, needs=None, **kwargs) -> object:
         """choose(...) then construct or call the chosen side with exactly these arguments.
         `needs` is for the line and is never passed on."""
-        choice = self.choose(slot, python, needs=needs, args=args, kwargs=kwargs)
+        choice = self.choose(part, python, needs=needs, args=args, kwargs=kwargs)
         if choice.language == "python" and kwargs:
-            _refuse_switches(slot, self._records[slot][3], kwargs)
+            _refuse_switches(part, self._records[part][3], kwargs)
         # WHY no try/except around the call: a C++ part that was chosen and then fails, fails.
         # Falling back on an exception would hide a broken twin behind a green run.
         built = choice.load()(*args, **kwargs)
-        self._built[id(built)] = (slot, built)
+        self._built[id(built)] = (part, built)
         return built
 
     # -- the record ---------------------------------------------------------------------------
@@ -398,18 +398,18 @@ class Language:
     def rows(self, table=None) -> list[dict]:
         """One JSON-serialisable row per part. With a dataclass `table`, every field that was
         never offered to the line is a row too ("bound directly on the table"); a field whose
-        value this line built or chose under another slot name is that part, not a new row."""
+        value this line built or chose under another part name is that part, not a new row."""
         fields = _table_fields(table)
         elsewhere = {
             name: self._chose(value)
             for name, value in fields.items()
             if name not in self._records
         }
-        unoffered = [name for name, slot in elsewhere.items() if slot is None]
+        unoffered = [name for name, part in elsewhere.items() if part is None]
         parts = list(self._records) + unoffered
         used = {key for _, _, key, _ in self._records.values()}
-        # WHY a field holding another slot's part does not use a key with its own name: the
-        # part is that slot, so a key naming the field decides nothing (LANGUAGE = {"*": "cpp",
+        # WHY a field holding another part's object does not use a key with its own name: the
+        # field is that part, so a key naming the field decides nothing (LANGUAGE = {"*": "cpp",
         # "jtc": "python"} with the controller built as "arm" would otherwise run C++ in the
         # table's jtc with no row and no error).
         used.update(self._asked(name)[1] for name in unoffered)
@@ -427,10 +427,10 @@ class Language:
             )
         with _reading():
             out = []
-            for slot, (choice, sums, _, reference) in self._records.items():
+            for part, (choice, sums, _, reference) in self._records.items():
                 row = _row(choice, sums)
-                if slot in fields:
-                    row = self._as_held(slot, fields[slot], choice, reference, row)
+                if part in fields:
+                    row = self._as_held(part, fields[part], choice, reference, row)
                 out.append(row)
             for name in unoffered:
                 out.append(self._unoffered(name, fields[name]))
@@ -441,9 +441,9 @@ class Language:
             for row in out:
                 if not row["as_asked"]:
                     raise NoImplementation(
-                        f"{row['slot']}: {row['asked']} was asked and {row['ran']} runs "
+                        f"{row['part']}: {row['asked']} was asked and {row['ran']} runs "
                         f"({row['why']}). Fix: make it run what the line asks, or name it "
-                        f"{row['ran']} on the line ({row['slot']}=\"{row['ran']}\")."
+                        f"{row['ran']} on the line ({row['part']}=\"{row['ran']}\")."
                     )
         return out
 
@@ -468,10 +468,10 @@ class Language:
             why += "; the line says python for it"
         return _row(Choice(name, asked, "python", target, why), {})
 
-    def _as_held(self, slot: str, value, choice: Choice, reference: str, row: dict) -> dict:
-        """The slot's row, checked against what the table's field of the same name holds: a
+    def _as_held(self, part: str, value, choice: Choice, reference: str, row: dict) -> dict:
+        """The part's row, checked against what the table's field of the same name holds: a
         field holding the other side than the line chose is recorded as what it holds."""
-        if value is None or self._chose(value) == slot:
+        if value is None or self._chose(value) == part:
             return row
         target, kind = _target_of(value), _kind_of(value)
         holds = None
@@ -484,14 +484,14 @@ class Language:
         if holds is None:
             return row
         why = (
-            f"the table's {slot} holds {target}, not the {choice.target} the line chose for "
+            f"the table's {part} holds {target}, not the {choice.target} the line chose for "
             "it, so that is what runs"
         )
         return {**row, "ran": holds, "target": target, "why": why, "parity": [],
                 "parity_sha256": {}, "arguments": {}, "as_asked": holds == row["asked"]}
 
     def _chose(self, value) -> str | None:
-        """The slot whose part `value` is: an object this line built, the object one of its
+        """The part `value` is: an object this line built, the object one of its
         choices loads, or an instance of a class one of them loads (matched by identity,
         never by name). None when it is none of them."""
         if value is None:
@@ -499,7 +499,7 @@ class Language:
         held = self._built.get(id(value))
         if held is not None and held[1] is value:
             return held[0]
-        for slot, (choice, _, _, _) in self._records.items():
+        for part, (choice, _, _, _) in self._records.items():
             loaded = choice.__dict__.get("_object")
             if loaded is None:
                 loaded = _loaded_already(choice.target)
@@ -511,9 +511,9 @@ class Language:
                     and value.func is loaded
                     and dict(value.keywords) == _thaw(choice.arguments)
                 ):
-                    return slot
+                    return part
             elif value is loaded or (isinstance(loaded, type) and type(value) is loaded):
-                return slot
+                return part
         return None
 
     def report(self, table=None) -> str:
@@ -521,28 +521,28 @@ class Language:
         rows = self.rows(table)
         ran_cpp = sum(row["ran"] == "cpp" for row in rows)
         lines = [f"language: asked {self._default}; {ran_cpp} of {len(rows)} parts ran C++"]
-        width = max((len(row["slot"]) for row in rows), default=0)
+        width = max((len(row["part"]) for row in rows), default=0)
         for row in rows:
             lines.append(
-                f"  {row['slot']:<{width}}  asked {row['asked']:<6}  ran {row['ran']:<6}  "
+                f"  {row['part']:<{width}}  asked {row['asked']:<6}  ran {row['ran']:<6}  "
                 f"{row['target']}  ({row['why']})"
             )
         return "\n".join(lines)
 
 
 def _runs(choice: Choice) -> tuple:
-    """What a choice makes run: two choices of one slot must agree on this."""
+    """What a choice makes run: two choices of one part must agree on this."""
     return choice.language, choice.target, dict(choice.arguments)
 
 
-def _python_fix(slot: str) -> str:
-    return f'{slot}="python"' if slot.isidentifier() else f'{{"{slot}": "python"}}'
+def _python_fix(part: str) -> str:
+    return f'{part}="python"' if part.isidentifier() else f'{{"{part}": "python"}}'
 
 
-def _refusal(slot: str, why: str) -> str:
+def _refusal(part: str, why: str) -> str:
     return (
-        f"{slot}: C++ was asked but does not count here: {why}. "
-        f"Either name this part python on the line ({_python_fix(slot)}), or make its C++ side "
+        f"{part}: C++ was asked but does not count here: {why}. "
+        f"Either name this part python on the line ({_python_fix(part)}), or make its C++ side "
         f"count: a row in its package's {_MANIFEST} naming cpp or cpp_arguments, a parity test "
         "naming both sides, the same outside, and cpp_available saying it can run."
     )
@@ -550,7 +550,7 @@ def _refusal(slot: str, why: str) -> str:
 
 def _row(choice: Choice, sums: Mapping[str, str]) -> dict:
     return {
-        "slot": choice.slot,
+        "part": choice.part,
         "asked": choice.asked,
         "ran": choice.language,
         "target": choice.target,
@@ -566,7 +566,7 @@ def _table_fields(table) -> dict[str, object]:
     if table is None:
         return {}
     if not dataclasses.is_dataclass(table) or isinstance(table, type):
-        raise TypeError(f"a table is a dataclass instance (one field per slot), got {table!r}")
+        raise TypeError(f"a table is a dataclass instance (one field per part), got {table!r}")
     return {field.name: getattr(table, field.name) for field in dataclasses.fields(table)}
 
 
@@ -603,18 +603,18 @@ def _is_library(text: str) -> bool:
     return text.endswith(_LIBRARY_SUFFIXES) or (":" not in text and ("/" in text or os.sep in text))
 
 
-def _native_choice(slot: str, asked: str, path: str, strict: bool) -> Choice:
+def _native_choice(part: str, asked: str, path: str, strict: bool) -> Choice:
     """A part that IS a compiled block already (lk.native(...) declared in the cell): C++ runs,
     whatever the line asks, and no row is read for it."""
     path = os.path.abspath(path)
     why = f"{path} is a compiled block declared in the cell itself; no row is read for it"
     if asked == "python" and strict:
         raise NoImplementation(
-            f"{slot}: python was asked, but the part is the compiled block {path} declared in "
+            f"{part}: python was asked, but the part is the compiled block {path} declared in "
             f"the cell itself, so C++ runs. Fix: declare its Python node in the cell, or name "
             f'it "cpp" on the line.'
         )
-    return Choice(slot, asked, "cpp", path, why)
+    return Choice(part, asked, "cpp", path, why)
 
 
 def _declared_twin(target: str, kind=None):
@@ -641,7 +641,7 @@ def _declared_twin(target: str, kind=None):
     return None
 
 
-def _refuse_switches(slot: str, reference: str, kwargs: Mapping) -> None:
+def _refuse_switches(part: str, reference: str, kwargs: Mapping) -> None:
     """Under Python, a call keyword that the reference's row sets to a string in cpp_arguments
     (the switch, engine="cpp") would run the C++ side while the record says python: refused,
     as the C++ word refuses it (the line decides what runs)."""
@@ -657,8 +657,8 @@ def _refuse_switches(slot: str, reference: str, kwargs: Mapping) -> None:
     clash = sorted(name for name in kwargs if isinstance(arguments.get(name), str))
     if clash:
         raise TypeError(
-            f"{slot}: {', '.join(clash)} selects the side that runs ({_arguments_text(arguments)} "
-            f"in {manifest.as_posix()} is the C++ side), and the line says python for {slot}; "
+            f"{part}: {', '.join(clash)} selects the side that runs ({_arguments_text(arguments)} "
+            f"in {manifest.as_posix()} is the C++ side), and the line says python for {part}; "
             "drop it from the call: the line decides what runs"
         )
 
@@ -1834,7 +1834,7 @@ def _inherits(definition: _Definition, ancestor: _Definition, depth: int = 0) ->
     return False
 
 
-# Dunder names a Protocol body can hold that are not part of what a slot calls.
+# Dunder names a Protocol body can hold that are not part of what a part calls.
 _NOT_MEMBERS = frozenset(
     {
         "__init__", "__new__", "__slots__", "__doc__", "__module__", "__qualname__",

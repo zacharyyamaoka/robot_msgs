@@ -132,7 +132,7 @@ def attempt(label, call):
     return OUT[label]
 
 def record(choice):
-    return {"slot": choice.slot, "asked": choice.asked, "language": choice.language,
+    return {"part": choice.part, "asked": choice.asked, "language": choice.language,
             "target": choice.target, "why": choice.why, "parity": list(choice.parity),
             "arguments": dict(choice.arguments)}
 
@@ -260,7 +260,7 @@ OUT["adapter_imported_by_strict"] = CPP_MODULE in sys.modules
 attempt("find", lambda: L.find(KEY))
 attempt("problems", lambda: L.problems("robot_controllers"))
 
-# 2. needs=: a tuple of names, then the real pick loop's own Protocol for its jtc slot.
+# 2. needs=: a tuple of names, then the real pick loop's own Protocol for its jtc part.
 NEEDED = ("tick", "trajectory")
 OUT["needed"] = list(NEEDED)
 attempt("needs_names", lambda: record(
@@ -408,7 +408,7 @@ def test_the_jtc_record_says_what_ran_and_carries_the_real_parity_files(jtc_fact
     assert facts["report"].splitlines()[0] == (
         f"language: asked cpp; {int(ran_cpp)} of 1 parts ran C++"
     )
-    assert (row["slot"], row["asked"], row["as_asked"]) == ("jtc", "cpp", ran_cpp)
+    assert (row["part"], row["asked"], row["as_asked"]) == ("jtc", "cpp", ran_cpp)
     assert json.dumps(facts["rows"])
     if ran_cpp:
         oracle = parity_oracle(
@@ -471,7 +471,7 @@ def test_needs_a_name_both_built_twins_have_is_not_called_lacking(jtc_facts, che
 
 @pytest.mark.parametrize("checkout", list(JTC_CHECKOUTS))
 def test_the_pick_loops_own_jtc_protocol_as_needs_matches_the_built_twins(jtc_facts, checkout):
-    """DEFECT (the same root, on the real table). robot_skills' CellWiring types its `jtc` slot
+    """DEFECT (the same root, on the real table). robot_skills' CellWiring types its `jtc` part
     with the Protocol `robot_skills.pick_loop.bt_parts.Jtc`; that is the `needs=` a real cell
     passes. The line must run C++ exactly when the built C++ twin has every member of it, and
     otherwise name exactly the members it lacks. `trajectory` is a member."""
@@ -833,13 +833,13 @@ def test_a_function_bound_directly_on_the_real_table_is_recorded_by_its_own_name
     facts = run_probe(TABLE_PROBE, paths=[checkout / "src"], cwd=tmp_path)
     rows = facts["rows"]
     assert not raised(rows), raised(rows)
-    by_slot = {row["slot"]: row for row in rows}
-    assert set(facts["parts"]) <= set(by_slot), "a row for every part the real table names"
+    by_part = {row["part"]: row for row in rows}
+    assert set(facts["parts"]) <= set(by_part), "a row for every part the real table names"
     for part in facts["parts"]:
-        assert by_slot[part]["ran"] == "python" and "bound directly" in by_slot[part]["why"]
-    assert by_slot["jtc"]["target"] == facts["device"], "a device is recorded by its class"
-    assert by_slot["rank"]["target"] == facts["function"], (
-        f"a function part is recorded as {by_slot['rank']['target']!r}"
+        assert by_part[part]["ran"] == "python" and "bound directly" in by_part[part]["why"]
+    assert by_part["jtc"]["target"] == facts["device"], "a device is recorded by its class"
+    assert by_part["rank"]["target"] == facts["function"], (
+        f"a function part is recorded as {by_part['rank']['target']!r}"
     )
 
 
@@ -1288,7 +1288,7 @@ def built_from(choice):
 if PICKLED:
     attempt("from_pickle", lambda: built_from(pickle.loads(base64.b64decode(PICKLED))))
 attempt("from_row", lambda: built_from(L.Choice(
-    ROW["slot"], ROW["asked"], ROW["ran"], ROW["target"], ROW["why"], tuple(ROW["parity"]),
+    ROW["part"], ROW["asked"], ROW["ran"], ROW["target"], ROW["why"], tuple(ROW["parity"]),
     ROW["arguments"])))
 '''
 
@@ -1443,7 +1443,7 @@ def table(**parts):
     return CellWiring(**values)
 
 # 1. "One more entry per part": the user names the table's own field; the script named the
-#    slot something else when it built the part.
+#    part something else when it built the part.
 def the_line_names_the_tables_field():
     line = L.Language.of({"*": "cpp", "jtc": "python"})
     jtc = line.build("arm", JointTrajectoryController, trajectory(), JointTrajectoryConfig())
@@ -1485,9 +1485,9 @@ def table_r2(tmp_path_factory):
 @pytest.mark.parametrize("checkout", list(JTC_CHECKOUTS))
 def test_r2_a_line_key_naming_a_real_table_field_is_not_silently_ignored(table_r2, checkout):
     """DEFECT. The line is `{"*": "cpp", "jtc": "python"}`: `jtc` is the name of the part on
-    robot_skills' real CellWiring ("a part is one slot of a cell's wiring table"). The script
+    robot_skills' real CellWiring ("a part is one field of a cell's wiring table"). The script
     built that controller as `build("arm", JointTrajectoryController, ...)` and put it on the
-    table's `jtc` field. The key then decides nothing (slot `arm` asks "*", so C++ is asked, and
+    table's `jtc` field. The key then decides nothing (part `arm` asks "*", so C++ is asked, and
     on the port branch the C++ controller is what the table holds), and `rows(wiring)` raises
     nothing: no row is named `jtc`, the part is listed as `arm asked cpp`.
 
@@ -1499,11 +1499,11 @@ def test_r2_a_line_key_naming_a_real_table_field_is_not_silently_ignored(table_r
     if raised(answer):
         assert answer["raised"] == "ValueError" and "jtc" in answer["message"], raised(answer)
         return
-    by_slot = {row["slot"]: row for row in answer["rows"]}
+    by_part = {row["part"]: row for row in answer["rows"]}
     built = table_r2(checkout)["built_under_arm"]
-    assert "jtc" in by_slot and by_slot["jtc"]["asked"] == "python", (
+    assert "jtc" in by_part and by_part["jtc"]["asked"] == "python", (
         f'the line says jtc="python"; the table\'s jtc field holds a {built} recorded as '
-        f"arm asked {by_slot['arm']['asked']} ran {by_slot['arm']['ran']}, no row is named "
+        f"arm asked {by_part['arm']['asked']} ran {by_part['arm']['ran']}, no row is named "
         f"jtc, and nothing was raised ({answer['first_line']})"
     )
 
@@ -1526,7 +1526,7 @@ def test_r2_the_declared_cpp_twin_on_the_real_table_is_not_recorded_as_python(ta
         pytest.skip(f"the C++ controller cannot be built here: {raised(facts['twin_builds'])}")
     answer = facts["twin_bound_directly"]
     assert not raised(answer), raised(answer)
-    row = {row["slot"]: row for row in answer["rows"]}["jtc"]
+    row = {row["part"]: row for row in answer["rows"]}["jtc"]
     assert row["target"] == JTC_CPP
     assert row["ran"] == "cpp", (
         f"the table holds a {facts['twin_builds']} and its row says ran {row['ran']} "
@@ -1890,7 +1890,7 @@ for package in sys.argv[1:]:
 
 def test_r2_every_real_protocol_given_as_needs_is_read_as_typing_reads_it(tmp_path):
     """HELD. `needs=` on a real cell is a Protocol from the real code (CellWiring types each
-    slot with one). Every Protocol robot_controllers, robot_bt, robot_skills and robot_msgs
+    part with one). Every Protocol robot_controllers, robot_bt, robot_skills and robot_msgs
     define, given as `needs=` against a twin that has nothing: the names the line says the twin
     lacks are exactly typing's own `__protocol_attrs__`."""
     blank = tmp_path / "blank"
