@@ -46,6 +46,7 @@ from robot_msgs.manipulation.grasp_status import (
     GraspStatus,
 )
 from robot_msgs.manipulation.ik_failure import IK_FAILURES, IKCheckResult, IKFailure
+from robot_msgs.manipulation.ik_ranking import IKBranchRanking
 from robot_msgs.manipulation.named_pose import (
     NAMED_POSES_SCHEMA,
     InverseKinematics,
@@ -83,6 +84,7 @@ __all__ = [
     "GraspExpectation",
     "GraspPose",
     "GraspStatus",
+    "IKBranchRanking",
     "IKCheckResult",
     "IKFailure",
     "InverseKinematics",

@@ -108,6 +108,7 @@ from robot_msgs.manipulation import (
     GraspExpectation,
     GraspPose,
     GraspStatus,
+    IKBranchRanking,
     IKCheckResult,
     IKFailure,
     NamedPose,
@@ -681,6 +682,12 @@ EXAMPLES = [
     ),
     GraspExpectation(
         width_fraction=0.124, lower_fraction=0.109, upper_fraction=0.149, object_id="red_cube"
+    ),
+    IKBranchRanking(
+        axes=("shoulder", "elbow", "wrist"),
+        branches=((1, -1, 1), (1, -1, -1), (1, 1, 1), (1, 1, -1), (-1, -1, 1), (-1, -1, -1), (-1, 1, 1), (-1, 1, -1)),
+        ranks=(1, 2, 3, 4, 5, 6, 7, 8),
+        doc="a UR's 8: shoulder left, elbow up, wrist not flipped first",
     ),
     IKCheckResult(
         failure=IKFailure.JOINT_LIMITS,
