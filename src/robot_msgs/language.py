@@ -757,10 +757,10 @@ def _memo(kind: str, key, make):
     cache = _READING.get()
     if cache is None:
         return make()
-    slot = (kind, key)
-    if slot not in cache:
-        cache[slot] = make()
-    return cache[slot]
+    entry = (kind, key)
+    if entry not in cache:
+        cache[entry] = make()
+    return cache[entry]
 
 
 def _spec(module: str):

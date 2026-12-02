@@ -1105,14 +1105,16 @@ def fenced(text: str, kind: str) -> list[str]:
     return [body for name, body in FENCED_BLOCK.findall(text) if name == kind]
 
 
-def test_packaging_the_version_is_0_19_0_in_pyproject_and_in_the_package(language):
-    """WHY 0.19.0: `robot_msgs.language` is a new public module, an additive change, so the
-    minor version moves (the package's rule: strict semver, additive changes only)."""
+def test_packaging_the_version_agrees_in_both_places_and_is_0_21_or_later(language):
+    """WHY "or later" and not one literal: `robot_msgs.language` arrived in 0.21.0 (an additive
+    change, so the minor version moved; main took 0.19 and 0.20 while it was built). A test that
+    pins one version is broken by the next unrelated release, which is what happened to 0.19."""
     import robot_msgs
 
     declared, imported = project_of(language)["version"], robot_msgs.__version__
     assert declared == imported, f"pyproject.toml says {declared}, robot_msgs.__version__ {imported}"
-    assert imported == "0.19.0"
+    major, minor = (int(number) for number in imported.split(".")[:2])
+    assert (major, minor) >= (0, 21), f"robot_msgs.language needs 0.21.0 or later, this is {imported}"
 
 
 def test_packaging_like_keras_finds_the_line_through_its_entry_point(language):

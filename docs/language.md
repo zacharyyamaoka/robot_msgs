@@ -23,8 +23,7 @@ language: asked cpp; 1 of 1 parts ran C++
 ```
 
 It shows the joint trajectory controller (the part named `jtc`) ran in C++, and its 25,782
-controller calls in that run matched the Python run's to the last bit
-(`/archive/datasets/pick_bt/cpp_switch/proof/PROOF.md`). `test_cpp_parity_branching.py` is the
+controller calls in that run matched the Python run's to the last bit. `test_cpp_parity_branching.py` is the
 controller's **parity test**: a test in its own package that gives both sides the same inputs
 and checks they give the same outputs.
 
