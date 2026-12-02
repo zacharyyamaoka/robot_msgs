@@ -103,7 +103,9 @@ def test_it_is_a_frozen_keyword_only_message_exported_from_trajectory():
     params = cls.__dataclass_params__
     assert params.frozen and not params.eq and not params.repr and params.kw_only
     assert cls.__module__ == "robot_msgs.trajectory.compliant_joint_trajectory"
-    assert "CompliantJointTrajectory" in robot_msgs.message_types()
+    # dispatcher ruler fix (2026-12-02): message_types() is keyed by type_name ("trajectory/..."), as
+    # test_conditional_joint_trajectory.py checks it; the bare class name can never be a key
+    assert robot_msgs.message_types()[cls.type_name] is cls
     fields = {f.name for f in dataclasses.fields(cls)}
     assert {"trajectory", "stiffness", "damping", "max_effort", "tool_stiffness", "tool_frame",
             "damping_ratio", "header"} <= fields
