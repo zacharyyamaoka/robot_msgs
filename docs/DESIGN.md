@@ -199,6 +199,31 @@ traj.channels["kp"]  # any extra per-sample data you layer on top
 - Recordings whose stamps repeat or step back go through `from_samples(..., duplicate_times=...)`,
   which says what it changed (below).
 
+## Compliant joint trajectory (ruler 2026-12-02; built when `tests/test_compliant_joint_trajectory.py` passes)
+
+Zach, 2026-12-02: *"we can have JointTrajectory Type that aloows for these stiffness information to be
+added. That bigger type of message we can always reduce to the normal joint trajectory one."*
+
+- `CompliantJointTrajectory` (`trajectory/compliant_joint_trajectory.py`) wraps a `JointTrajectory`
+  (`trajectory`) and adds per point, per joint, each optional and `(N, J)` in the trajectory's order:
+  `stiffness` (N·m/rad), `damping` (N·m·s/rad), `max_effort` (N·m) — the three per-servo fields of
+  `ServoCommand`, planned ahead. `nominal()` is `trajectory` itself; `plain(trajectory)` has no columns.
+- **None and NaN mean what they mean in `ServoCommand`:** a `None` column is the board's configured value
+  for every joint (a controller sends `None`); a NaN cell is that joint's board default at that sample (it
+  sends NaN for that servo). Other cells are finite and ≥ 0 (no +inf: an uncapped joint is NaN).
+- `gains_at(t, extrapolate=)` → `(stiffness, damping, max_effort)`, each `(J,)` or `None`: linear between
+  samples, the sample's own value at a sample time, NaN strictly between two samples when either neighbour
+  is NaN (a blend with an unknown default has no value).
+- Planner intent, optional: `tool_stiffness` (N/m, `(N, 3)`) along the axes of the frame named
+  `tool_frame`, and `damping_ratio`. `resolve(jacobian, *, inertia=None, overwrite=False)` is pure and
+  turns it into the per-joint columns at plan time: stiffness = diag(Jᵀ K J) per sample with the caller's
+  `jacobian(q) -> (3, J)` in `tool_frame`'s axes; damping = 2ζ√(k·I) when the caller passes
+  `inertia(q) -> (J,)` or `(J, J)` (diagonal). Finite cells are kept unless `overwrite`. The type imports no
+  robot model.
+- WHY a wrapper (as `ConditionalJointTrajectory`), not a subclass or `channels`: a subclass passes every
+  `isinstance(x, JointTrajectory)` check and a plain JTC would silently drop its gains; controllers' samplers
+  ignore `channels` today, the same silent drop.
+
 ## Header.meta — context ROS has no field for
 
 ROS's only per-message context is `std_msgs/Header`: a stamp and a `frame_id`. There is no free

@@ -177,6 +177,31 @@ PICK_PLAN = ConditionalJointTrajectory(
     branches=(TrajectoryBranch("regrasp@bottom", 0.5, EMPTY_HAND, REGRASP),),
     header=Header(stamp=12.0, frame_id="base_link"),
 )
+# ── CompliantJointTrajectory (ruler block, 2026-12-02; tests/test_compliant_joint_trajectory.py) ─────────────
+# A touch band on JOINT_TRAJ: per-joint stiffness softened from t = 0.6 s (j3 at its board default throughout),
+# damping and a lowered torque cap, plus the planner's intent (soft along the tool's z).
+# WHY guarded: this block was written before the type existed, so the rest of the contract suite keeps running
+# until it is built; once it is, the dedicated test file fails if the import below ever stops working.
+try:
+    from robot_msgs.trajectory import CompliantJointTrajectory
+except ImportError:  # not built yet
+    CompliantJointTrajectory = None
+_SOFTEN = np.clip((np.linspace(0, 1, 11) - 0.5) / 0.1, 0.0, 1.0)[:, None]  # 0 -> 1 over 0.5-0.6 s
+_TOUCH_STIFFNESS = np.column_stack([40.0 - 28.0 * _SOFTEN[:, 0], 25.0 - 17.5 * _SOFTEN[:, 0], np.full(11, np.nan)])
+COMPLIANT_PLAN = (
+    None
+    if CompliantJointTrajectory is None
+    else CompliantJointTrajectory(
+        trajectory=JOINT_TRAJ,
+        stiffness=_TOUCH_STIFFNESS,
+        damping=np.sqrt(_TOUCH_STIFFNESS * 0.05) * 1.4,
+        max_effort=np.column_stack([np.full(11, 12.0), 12.0 - 8.0 * _SOFTEN[:, 0], np.full(11, np.nan)]),
+        tool_stiffness=np.column_stack([np.full(11, 2000.0), np.full(11, 2000.0), 2000.0 - 1400.0 * _SOFTEN[:, 0]]),
+        tool_frame="tool",
+        damping_ratio=0.7,
+        header=Header(stamp=12.0, frame_id="base_link"),
+    )
+)
 # A physical stop, a software bound and an unstated one, and what JOINT_TRAJ's run does to them.
 KIND_LIMITS = JointLimits(
     joint_names=NAMES,
@@ -922,6 +947,9 @@ EXAMPLES = [
     DATASET_COMPARISON.runs["pick_0.5"],
     DATASET_COMPARISON,
 ]
+
+if COMPLIANT_PLAN is not None:  # the CompliantJointTrajectory ruler block (see COMPLIANT_PLAN above)
+    EXAMPLES.append(COMPLIANT_PLAN)
 
 assert OUTCOME.violations, "the catalog's Outcome must carry a Violation to exemplify"
 assert LIMIT_VIOLATIONS, "the catalog's run must leave KIND_LIMITS somewhere to exemplify"
