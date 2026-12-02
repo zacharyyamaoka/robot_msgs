@@ -148,6 +148,8 @@ UNMAPPED = {
     # triggers and decision-point branches on a JointTrajectory (pick loop v1, C6): ROS has no
     # message for a conditional plan; flatten() gives the plain JointTrajectory that does map
     "ConditionalJointTrajectory",
+    # a JointTrajectory with per-joint gains: ROS's JointTrajectory has no stiffness / damping; nominal() maps
+    "CompliantJointTrajectory",
     "TrajectoryBranch",
     "TrajectoryTrigger",
     "SignalCondition",
@@ -210,8 +212,8 @@ def test_catalog_is_split_into_mapped_and_unmapped():
     # types make 109; nine data-management types make 118; the four outer-API types (TimeRange, Region, Query,
     # Clip; PEP 0001) make 122; the four conditional-trajectory types (C6) make 126; the four belt / trigger
     # types and a second HwCommandSequence (PEP 0002) make 131; GraspStatus makes 132; IKCheckResult and
-    # PlanResult (0.16) make 134; GraspExpectation (0.17) makes 135; IKBranchRanking (0.18) makes 136.
-    assert len(MAPPED) + 136 == len(EXAMPLES)
+    # PlanResult (0.16) make 134; GraspExpectation (0.17) makes 135; IKBranchRanking (0.18) makes 136; CompliantJointTrajectory (0.19) makes 137.
+    assert len(MAPPED) + 137 == len(EXAMPLES)
 
 
 @pytest.mark.parametrize("msg", MAPPED, ids=lambda m: type(m).__name__)
