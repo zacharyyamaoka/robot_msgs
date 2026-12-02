@@ -8,6 +8,7 @@ being able to change it underneath you.
 from __future__ import annotations
 
 import dataclasses
+import enum
 import json
 import math
 import types
@@ -383,6 +384,9 @@ def _encode(value: Any, arrays: dict[str, np.ndarray] | None) -> Any:
         return [_encode(v, arrays) for v in value]
     if isinstance(value, np.generic):
         return value.item()
+    if isinstance(value, enum.Enum):
+        # WHY (0.16): IKFailure / PlanFailure are str enums; the wire carries their plain value
+        return value.value
     if isinstance(value, Value):
         # WHY: the wire carries numbers; ranges and sources stay in Python (space.plain).
         return value.value
