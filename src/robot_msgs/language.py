@@ -37,7 +37,9 @@ import ast
 import builtins
 import contextlib
 import contextvars
+import copy
 import dataclasses
+import datetime
 import functools
 import glob
 import hashlib
@@ -79,13 +81,89 @@ class _RowPartial(functools.partial):
     the record says C++ ran (a lie), so the clash is refused instead."""
 
     def __call__(self, /, *args, **kwargs):
-        clash = sorted(set(kwargs) & set(self.keywords))
+        # WHY a keyword that agrees with the row is no clash: robot_bt's Python engine takes
+        # engine_clock_timeout on purpose "so one call site can switch engines"; refusing the
+        # same value would make changing only the line break a script that ran. A string the
+        # row sets (the switch, engine="cpp") stays the line's alone, whatever the call says.
+        clash = sorted(
+            key
+            for key in set(kwargs) & set(self.keywords)
+            if isinstance(self.keywords[key], str) or not _same_value(kwargs[key], self.keywords[key])
+        )
         if clash:
             raise TypeError(
                 f"{', '.join(clash)} is set by the line ({_arguments_text(self.keywords)}) and "
                 "again by this call; drop it from the call: the line decides what runs"
             )
+        kwargs = {key: value for key, value in kwargs.items() if key not in self.keywords}
         return super().__call__(*args, **kwargs)
+
+
+def _same_value(first, second) -> bool:
+    return type(first) is type(second) and first == second
+
+
+class _Arguments(dict):
+    """A Choice's keyword arguments, read-only all the way down (nested tables too).
+
+    WHY a dict subclass and not a MappingProxyType: a Choice is handed to a far process by
+    pickle and copied with copy.deepcopy / dataclasses.asdict, and a mappingproxy can be none
+    of those. WHY read-only and deep: the record and what load() builds must not change after
+    the choice is made; load() hands each build its own plain copy."""
+
+    __slots__ = ()
+
+    def _read_only(self, *args, **kwargs):
+        raise TypeError("a Choice's arguments are read-only: the choice is made once")
+
+    __setitem__ = __delitem__ = clear = pop = popitem = setdefault = update = _read_only
+    __ior__ = _read_only
+
+    def __reduce__(self):
+        return (type(self), (dict(self),))
+
+    def __copy__(self):
+        return self
+
+    def __deepcopy__(self, memo):
+        return type(self)(copy.deepcopy(dict(self), memo))
+
+
+class _Items(tuple):
+    """A list inside a Choice's arguments, frozen; load() hands it on as a new list."""
+
+    __slots__ = ()
+
+
+def _freeze(value):
+    if isinstance(value, Mapping):
+        return _Arguments({key: _freeze(item) for key, item in value.items()})
+    if isinstance(value, list):
+        return _Items(_freeze(item) for item in value)
+    if type(value) is tuple:
+        return tuple(_freeze(item) for item in value)
+    return copy.deepcopy(value)
+
+
+def _thaw(value):
+    if isinstance(value, Mapping):
+        return {key: _thaw(item) for key, item in value.items()}
+    if isinstance(value, _Items):
+        return [_thaw(item) for item in value]
+    if type(value) is tuple:
+        return tuple(_thaw(item) for item in value)
+    return copy.deepcopy(value)
+
+
+def _jsonable(value):
+    """A row's value as JSON can hold it: a TOML date or time becomes its ISO text."""
+    if isinstance(value, Mapping):
+        return {str(key): _jsonable(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_jsonable(item) for item in value]
+    if isinstance(value, (datetime.date, datetime.time)):
+        return value.isoformat()
+    return value
 
 
 @dataclasses.dataclass(frozen=True)
@@ -107,10 +185,11 @@ class Choice:
     arguments: Mapping[str, object] = dataclasses.field(default_factory=dict)
 
     def __post_init__(self):
-        # WHY a read-only copy: the record and what load() builds must not change after the
-        # choice is made ("the choice is made once"); a caller tidying the dict it was handed
-        # would otherwise rewrite both while `language` kept saying cpp.
-        object.__setattr__(self, "arguments", types.MappingProxyType(dict(self.arguments)))
+        # WHY a deep read-only copy: the record and what load() builds must not change after
+        # the choice is made ("the choice is made once"); a caller tidying the dict it was
+        # handed, or a factory consuming a nested options table, would otherwise rewrite both
+        # while `language` kept saying cpp.
+        object.__setattr__(self, "arguments", _freeze(dict(self.arguments)))
 
     def load(self):
         """The callable to build with: the object `target` names, or a functools.partial of it
@@ -120,7 +199,7 @@ class Choice:
         if loaded is None:
             loaded = _load_target(self.target)
         if self.arguments:
-            return _RowPartial(loaded, **dict(self.arguments))
+            return _RowPartial(loaded, **_thaw(self.arguments))  # a fresh copy per load
         return loaded
 
 
@@ -147,7 +226,8 @@ class Language:
         self._default = _word(default, "the line's default")
         self._parts = {key: _word(word, f"the line's {key!r}") for key, word in parts.items()}
         self._strict = bool(strict)
-        self._records: dict[str, tuple[Choice, dict[str, str], str]] = {}
+        # slot -> (choice, parity sha256, key on the line that decided it, the reference)
+        self._records: dict[str, tuple[Choice, dict[str, str], str, str]] = {}
         self._built: dict[int, tuple[str, object]] = {}  # id(object) -> (slot, object)
 
     def __repr__(self) -> str:
@@ -159,11 +239,15 @@ class Language:
     def of(cls, value, *, strict: bool | None = None) -> Language:
         """The line from what a user wrote: "python" | "cpp" | a mapping ("*" the default, a key
         per part; a dotted key is a node path and the nearest ancestor wins) | a Language |
-        None (= "python"). strict=True turns strict on; None keeps the value's own."""
+        None (= "python"). strict=True turns strict on. For a Language, None and False keep its
+        own strict: a line the user wrote strict stays strict."""
         if isinstance(value, Language):
-            if strict is None or bool(strict) == value._strict:
+            # WHY False never turns a strict line off: a runner normalising with its own default
+            # keyword (Deployment(..., strict=False) -> Language.of(language, strict=strict))
+            # would silently turn the user's strict=True into mixed mode.
+            if not strict or value._strict:
                 return value
-            line = cls(value._default, strict=strict, **value._parts)  # the original's strict stays
+            line = cls(value._default, strict=True, **value._parts)  # the original stays mixed
             # WHY one shared record: it is the same line, asked with another strict. A copy
             # with an empty record would report every part the first one built as "bound
             # directly on the table, ran python" (contract 4: the choice is made once).
@@ -209,8 +293,22 @@ class Language:
         of names or a typing.Protocol) narrows the same-outside check to what the slot uses.
         """
         kwargs = dict(kwargs or {})
-        target, reference = _reference(python)
         asked, key = self._asked(slot)
+        if isinstance(python, str) and _is_library(python):
+            return self._record(slot, _native_choice(slot, asked, python, self._strict), {}, key, "")
+        target, reference = _reference(python)
+        with _reading():
+            declared = _declared_twin(target, reference)
+        if declared is not None:
+            # WHY refused: the line is handed the Python reference and picks the side itself.
+            # Handed the C++ twin, "python" would record ran python while the twin runs, and
+            # "cpp" would find no row for it and record the same lie.
+            twin_of, manifest = declared
+            raise ValueError(
+                f"{slot}: {target} is the C++ side of {twin_of}, declared in "
+                f"{manifest.as_posix()}; pass the Python reference {twin_of} and let the line "
+                "choose which side runs"
+            )
         sums: dict[str, str] = {}
         if asked == "python":
             why = "the line says python" if key == "*" else f'{key}="python" on the line'
@@ -240,6 +338,9 @@ class Language:
                 choice = Choice(slot, asked, "python", target, verdict.why)
         if reference is not None and choice.language == "python":
             object.__setattr__(choice, "_object", reference)  # load() hands back that object
+        return self._record(slot, choice, sums, key, target)
+
+    def _record(self, slot, choice, sums, key, reference) -> Choice:
         earlier = self._records.get(slot)
         if earlier is not None and _runs(earlier[0]) != _runs(choice):
             # WHY refused, never last-wins: one row per slot, so a second, different answer
@@ -250,17 +351,18 @@ class Language:
                 f"choosing it again would run {choice.language} ({choice.target}). The choice "
                 "is made once per run: give the second part its own slot name"
             )
-        self._records[slot] = (choice, sums, key)
+        self._records[slot] = (choice, sums, key, reference)
         return choice
 
     def build(self, slot: str, python, *args, needs=None, **kwargs) -> object:
         """choose(...) then construct or call the chosen side with exactly these arguments.
         `needs` is for the line and is never passed on."""
+        choice = self.choose(slot, python, needs=needs, args=args, kwargs=kwargs)
+        if choice.language == "python" and kwargs:
+            _refuse_switches(slot, self._records[slot][3], kwargs)
         # WHY no try/except around the call: a C++ part that was chosen and then fails, fails.
         # Falling back on an exception would hide a broken twin behind a green run.
-        built = self.choose(slot, python, needs=needs, args=args, kwargs=kwargs).load()(
-            *args, **kwargs
-        )
+        built = choice.load()(*args, **kwargs)
         self._built[id(built)] = (slot, built)
         return built
 
@@ -271,43 +373,106 @@ class Language:
         never offered to the line is a row too ("bound directly on the table"); a field whose
         value this line built or chose under another slot name is that part, not a new row."""
         fields = _table_fields(table)
-        parts = list(self._records) + [name for name in fields if name not in self._records]
-        used = {key for _, _, key in self._records.values()}
-        used.update(self._asked(name)[1] for name in fields if name not in self._records)
+        elsewhere = {
+            name: self._chose(value)
+            for name, value in fields.items()
+            if name not in self._records
+        }
+        unoffered = [name for name, slot in elsewhere.items() if slot is None]
+        parts = list(self._records) + unoffered
+        used = {key for _, _, key, _ in self._records.values()}
+        # WHY a field holding another slot's part does not use a key with its own name: the
+        # part is that slot, so a key naming the field decides nothing (LANGUAGE = {"*": "cpp",
+        # "jtc": "python"} with the controller built as "arm" would otherwise run C++ in the
+        # table's jtc with no row and no error).
+        used.update(self._asked(name)[1] for name in unoffered)
         typos = sorted(key for key in self._parts if key not in used)
         if typos:
+            moved = [
+                f"the table's {name} holds the part chosen as {elsewhere[name]}"
+                for name in typos
+                if elsewhere.get(name)
+            ]
             raise ValueError(
-                f"the line names {', '.join(typos)}, but no part has that name; "
-                f"the parts are: {', '.join(parts) or '(none chosen yet)'}"
+                f"the line names {', '.join(typos)}, but no part has that name"
+                + (f" ({'; '.join(moved)})" if moved else "")
+                + f"; the parts are: {', '.join(parts) or '(none chosen yet)'}"
             )
-        out = []
-        for choice, sums, _ in self._records.values():
-            out.append(_row(choice, sums))
-        for name, value in fields.items():
-            if name in self._records or self._chose(value):
-                continue
-            asked, _ = self._asked(name)
-            if self._strict and asked != "python":
-                raise NoImplementation(
-                    f"{name}: bound directly on the table, never offered to the line, so it "
-                    f"runs Python where {asked} was asked. Fix: build it through the line, or "
-                    f'name it "python" on the line ({_python_fix(name)}).'
-                )
-            why = "bound directly on the table, never offered to the line"
-            if asked == "python":
-                why += "; the line says python for it"
-            out.append(_row(Choice(name, asked, "python", _target_of(value), why), {}))
+        with _reading():
+            out = []
+            for slot, (choice, sums, _, reference) in self._records.items():
+                row = _row(choice, sums)
+                if slot in fields:
+                    row = self._as_held(slot, fields[slot], choice, reference, row)
+                out.append(row)
+            for name in unoffered:
+                out.append(self._unoffered(name, fields[name]))
+        if self._strict:
+            # WHY: a strict line refuses to start if any part would not run what was asked,
+            # also a part a mixed view of the same line chose, or a table that holds another
+            # side than the line chose.
+            for row in out:
+                if not row["as_asked"]:
+                    raise NoImplementation(
+                        f"{row['slot']}: {row['asked']} was asked and {row['ran']} runs "
+                        f"({row['why']}). Fix: make it run what the line asks, or name it "
+                        f"{row['ran']} on the line ({row['slot']}=\"{row['ran']}\")."
+                    )
         return out
 
-    def _chose(self, value) -> bool:
-        """True when `value` is an object this line built, or the object one of its choices
-        loads (matched by identity, never by name)."""
+    def _unoffered(self, name: str, value) -> dict:
+        asked, _ = self._asked(name)
+        if self._strict and asked != "python":
+            raise NoImplementation(
+                f"{name}: bound directly on the table, never offered to the line, so it "
+                f"runs what the table holds where {asked} was asked. Fix: build it through "
+                f'the line, or name it "python" on the line ({_python_fix(name)}).'
+            )
+        target = _target_of(value)
+        why = "bound directly on the table, never offered to the line"
+        declared = _declared_twin(target, _kind_of(value))
+        if declared is not None:
+            # WHY cpp: the package's own row declares what this field holds as the C++ side,
+            # so it is C++ that runs; booking it to Python would misread its speed.
+            twin_of, manifest = declared
+            why += f"; it is the C++ side of {twin_of} declared in {manifest.as_posix()}"
+            return _row(Choice(name, asked, "cpp", target, why), {})
+        if asked == "python":
+            why += "; the line says python for it"
+        return _row(Choice(name, asked, "python", target, why), {})
+
+    def _as_held(self, slot: str, value, choice: Choice, reference: str, row: dict) -> dict:
+        """The slot's row, checked against what the table's field of the same name holds: a
+        field holding the other side than the line chose is recorded as what it holds."""
+        if value is None or self._chose(value) == slot:
+            return row
+        target, kind = _target_of(value), _kind_of(value)
+        holds = None
+        if choice.language == "cpp" and reference and (
+            target == reference or (kind is not None and kind is _loaded_already(reference))
+        ):
+            holds = "python"
+        elif choice.language == "python" and _declared_twin(target, kind) is not None:
+            holds = "cpp"
+        if holds is None:
+            return row
+        why = (
+            f"the table's {slot} holds {target}, not the {choice.target} the line chose for "
+            "it, so that is what runs"
+        )
+        return {**row, "ran": holds, "target": target, "why": why, "parity": [],
+                "parity_sha256": {}, "arguments": {}, "as_asked": holds == row["asked"]}
+
+    def _chose(self, value) -> str | None:
+        """The slot whose part `value` is: an object this line built, the object one of its
+        choices loads, or an instance of a class one of them loads (matched by identity,
+        never by name). None when it is none of them."""
         if value is None:
-            return False
+            return None
         held = self._built.get(id(value))
         if held is not None and held[1] is value:
-            return True
-        for choice, _, _ in self._records.values():
+            return held[0]
+        for slot, (choice, _, _, _) in self._records.items():
             loaded = choice.__dict__.get("_object")
             if loaded is None:
                 loaded = _loaded_already(choice.target)
@@ -317,12 +482,12 @@ class Language:
                 if (
                     isinstance(value, functools.partial)
                     and value.func is loaded
-                    and dict(value.keywords) == dict(choice.arguments)
+                    and dict(value.keywords) == _thaw(choice.arguments)
                 ):
-                    return True
-            elif value is loaded:
-                return True
-        return False
+                    return slot
+            elif value is loaded or (isinstance(loaded, type) and type(value) is loaded):
+                return slot
+        return None
 
     def report(self, table=None) -> str:
         """The printed table. First line: "language: asked cpp; N of M parts ran C++"."""
@@ -365,7 +530,7 @@ def _row(choice: Choice, sums: Mapping[str, str]) -> dict:
         "why": choice.why,
         "parity": list(choice.parity),
         "parity_sha256": dict(sums),
-        "arguments": dict(choice.arguments),
+        "arguments": _jsonable(choice.arguments),
         "as_asked": choice.language == choice.asked,
     }
 
@@ -392,6 +557,78 @@ def _target_of(value) -> str:
             return f"{module}:{qualname}"
     kind = type(value)
     return f"{kind.__module__}:{kind.__qualname__}"
+
+
+def _kind_of(value):
+    """The class or function a field's value is, or is an instance of."""
+    if isinstance(value, functools.partial):
+        value = value.func
+    if isinstance(value, (type, types.FunctionType, types.BuiltinFunctionType)):
+        return value
+    return type(value)
+
+
+_LIBRARY_SUFFIXES = (".so", ".dylib", ".dll")
+
+
+def _is_library(text: str) -> bool:
+    """True for a compiled block's path (like_keras keys a native node by its library path)."""
+    return text.endswith(_LIBRARY_SUFFIXES) or (":" not in text and ("/" in text or os.sep in text))
+
+
+def _native_choice(slot: str, asked: str, path: str, strict: bool) -> Choice:
+    """A part that IS a compiled block already (lk.native(...) declared in the cell): C++ runs,
+    whatever the line asks, and no row is read for it."""
+    path = os.path.abspath(path)
+    why = f"{path} is a compiled block declared in the cell itself; no row is read for it"
+    if asked == "python" and strict:
+        raise NoImplementation(
+            f"{slot}: python was asked, but the part is the compiled block {path} declared in "
+            f"the cell itself, so C++ runs. Fix: declare its Python node in the cell, or name "
+            f'it "cpp" on the line.'
+        )
+    return Choice(slot, asked, "cpp", path, why)
+
+
+def _declared_twin(target: str, kind=None):
+    """(the row's python, its robot-sdk.toml) when `target` (or the object `kind`) is the `cpp`
+    of a row in its own package's robot-sdk.toml; else None. Reads, never imports."""
+    module = target.partition(":")[0]
+    top = module.partition(".")[0]
+    if not module or ":" not in target or top in ("builtins", _SCRIPT) or top in sys.stdlib_module_names:
+        return None
+    manifest, _ = _manifest_for(module)
+    if manifest is None:
+        return None
+    for python, row in _rows_in(manifest).items():
+        cpp = row.get("cpp")
+        if not isinstance(cpp, str) or cpp.endswith(".so") or ":" not in cpp or cpp == python:
+            continue
+        if cpp == target or (kind is not None and _loaded_already(cpp) is kind):
+            return python, manifest
+    return None
+
+
+def _refuse_switches(slot: str, reference: str, kwargs: Mapping) -> None:
+    """Under Python, a call keyword that the reference's row sets to a string in cpp_arguments
+    (the switch, engine="cpp") would run the C++ side while the record says python: refused,
+    as the C++ word refuses it (the line decides what runs)."""
+    if not reference:
+        return
+    with _reading():
+        manifest, key, rows, _ = _row_for(reference)
+    if manifest is None or key is None:
+        return
+    arguments = rows[key].get("cpp_arguments")
+    if not isinstance(arguments, dict):
+        return
+    clash = sorted(name for name in kwargs if isinstance(arguments.get(name), str))
+    if clash:
+        raise TypeError(
+            f"{slot}: {', '.join(clash)} selects the side that runs ({_arguments_text(arguments)} "
+            f"in {manifest.as_posix()} is the C++ side), and the line says python for {slot}; "
+            "drop it from the call: the line decides what runs"
+        )
 
 
 # --------------------------------------------------------------------------------------------
@@ -539,6 +776,10 @@ def _package_folder(package: str) -> Path | None:
 def _manifest_for(package: str) -> tuple[Path | None, str]:
     """(path of robot-sdk.toml or None, why it is None)."""
     top = package.partition(".")[0]
+    return _memo("manifest", top, lambda: _find_manifest(top))
+
+
+def _find_manifest(top: str) -> tuple[Path | None, str]:
     if top == _SCRIPT:
         return None, (
             f"no C++ implementation declared: it is written in the script being run "
@@ -558,6 +799,10 @@ def _manifest_for(package: str) -> tuple[Path | None, str]:
 
 def _rows_in(manifest: Path) -> dict[str, dict]:
     """The [[implementations]] rows by their `python`. Two rows with one `python` are refused."""
+    return _memo("rows", str(manifest), lambda: _read_rows(manifest))
+
+
+def _read_rows(manifest: Path) -> dict[str, dict]:
     with manifest.open("rb") as file:
         data = tomllib.load(file)
     rows = data.get("implementations", [])
@@ -589,8 +834,33 @@ def _row_for(python: str) -> tuple[Path | None, str | None, dict, str]:
         return None, None, {}, missing
     rows = _rows_in(manifest)
     if python in rows:
+        _one_row_per_part(python, rows, manifest)
         return manifest, python, rows, ""
     return manifest, _same_part(python, rows, manifest), rows, ""
+
+
+def _one_row_per_part(python: str, rows: Mapping[str, dict], manifest: Path) -> None:
+    """Refuses a second row for the part `python` names under another spelling (the package's
+    re-export "pkg:Mover" beside "pkg.reference:Mover"). WHY: whichever spelling a caller
+    passes would pick its own twin, two twins of one part in one stack. Only rows with the same
+    short name are read (a re-export keeps the name), so the common case parses nothing."""
+    short = _short(python)
+    others = [key for key in rows if key != python and ":" in key and _short(key) == short]
+    if not others:
+        return
+    reference = _lookup_target(python)
+    if not isinstance(reference, _Definition):
+        return
+    same = [
+        key
+        for key in others
+        if isinstance(found := _lookup_target(key), _Definition) and _same(found, reference)
+    ]
+    if same:
+        raise ValueError(
+            f"{manifest.as_posix()} has {len(same) + 1} [[implementations]] rows for one part "
+            f"({', '.join([python, *same])}); keep one"
+        )
 
 
 def _same_part(python: str, rows: Mapping[str, dict], manifest: Path) -> str | None:
@@ -665,13 +935,7 @@ def _check_row(python, row, manifest, *, needs, args, kwargs, listing=False) -> 
             # WHY absolute: like_keras opens the library from wherever it runs; the row writes
             # it relative to the folder that holds robot-sdk.toml, as it writes parity.
             cpp = os.path.abspath(os.path.join(manifest.parent, cpp))
-            sides = [_short(python), _short(cpp)]
-        elif _short(python) == _short(cpp):
-            # WHY the modules too: with one short name for both sides, a test of the Python
-            # side alone would "name both".
-            sides = list(dict.fromkeys([_short(python), _split(python)[0], _split(cpp)[0]]))
-        else:
-            sides = [_short(python), _short(cpp)]
+        sides = _sides(python, cpp)
     else:
         cpp, arguments = python, row["cpp_arguments"]
         if not isinstance(arguments, dict):
@@ -681,7 +945,11 @@ def _check_row(python, row, manifest, *, needs, args, kwargs, listing=False) -> 
                 f"the row for {python} in {where} has an empty cpp_arguments, so the Python "
                 "reference would run unchanged: there is no C++ side to run"
             )
-        sides = [_short(python), *(v for v in arguments.values() if isinstance(v, str))]
+        words = [value for value in arguments.values() if isinstance(value, str)]
+        # WHY the keys when no value is a string (cpp_arguments = { use_cpp = true }): there
+        # is no word for the C++ side otherwise, and a test of the Python engine alone would
+        # "name both sides".
+        sides = list(dict.fromkeys([_short(python), *(words or arguments)]))
 
     # check 3: a parity test exists and names both sides (read, never imported or run)
     parity, sums, parity_why = _parity(row.get("parity"), manifest, sides, python)
@@ -690,7 +958,7 @@ def _check_row(python, row, manifest, *, needs, args, kwargs, listing=False) -> 
 
     # check 4: the same outside, read from source
     if has_cpp and not cpp.endswith(".so"):
-        lacks = _lacks(python, cpp, needs)
+        lacks = _lacks(python, cpp, needs, listing)
         if lacks:
             return _Verdict(lacks)
 
@@ -725,6 +993,32 @@ def _check_row(python, row, manifest, *, needs, args, kwargs, listing=False) -> 
     return _Verdict(None, cpp, counts, parity, sums, arguments)
 
 
+def _sides(python: str, cpp: str) -> list[str]:
+    """The whole words a parity test must name: one per side, more when one word would name
+    both (the two sides share a short name)."""
+    short = _short(python)
+    if cpp.endswith(".so"):
+        if _short(cpp) != short:
+            return [short, _short(cpp)]
+        # WHY the file name: libarm_io.so beside pkg.nodes:arm_io shares the word arm_io.
+        return [short, _split(python)[0], Path(cpp).name]
+    if _short(cpp) != short:
+        return [short, _short(cpp)]
+    module, qualname = _split(python)
+    cpp_module, cpp_qualname = _split(cpp)
+    if module != cpp_module:
+        # WHY the modules: with one short name for both sides, a test of one side alone would
+        # "name both". A module inside the other (pkg.jtc, pkg.jtc.cpp) is told apart in
+        # _names_side.
+        return [short, module, cpp_module]
+    # One module, one short name (pkg.impl:Py.Controller, pkg.impl:Cpp.Controller): the first
+    # part of the qualified names that differs.
+    for mine, theirs in zip(qualname.split("."), cpp_qualname.split(".")):
+        if mine != theirs:
+            return list(dict.fromkeys([short, mine, theirs]))
+    return [short, qualname, cpp_qualname]
+
+
 def _arguments_text(arguments: Mapping[str, object]) -> str:
     return ", ".join(f"{key}={value!r}" for key, value in arguments.items())
 
@@ -748,6 +1042,12 @@ def _parity(pattern, manifest: Path, sides: list[str], python: str):
         )
     good, sums, notes = [], {}, []
     for path in matched:
+        base = Path(path).name
+        if not _TEST_MODULE.fullmatch(base):
+            # WHY: "the gate proves the test exists"; a Markdown note or a merge leftover
+            # (test_x.py.orig) that a glob without .py matches is no module a runner collects.
+            notes.append(f"{base} is not a test module (test_*.py or *_test.py)")
+            continue
         data = Path(path).read_bytes()
         text = data.decode("utf-8", errors="replace")
         name = os.path.relpath(path, root)
@@ -755,11 +1055,13 @@ def _parity(pattern, manifest: Path, sides: list[str], python: str):
         # a comment is no test function. A lexer pass in re, not ast.parse: parsing every
         # parity file cost most of the start-up budget on the real checkouts.
         if not _TEST_FUNCTION.search(_STRINGS_AND_COMMENTS.sub(_keep_lines, text)):
-            notes.append(f"{Path(path).name} has no def test_")
+            notes.append(f"{base} has no def test_")
             continue
-        unnamed = [side for side in sides if not _names(text, side)]
+        # Names are read in the whole text, comments too: committed tests name a side in a
+        # comment beside a test that holds it (the contract asks for the words, not the code).
+        unnamed = [side for side in sides if not _names_side(text, side, sides)]
         if unnamed:
-            notes.append(f"{Path(path).name} does not name {', '.join(unnamed)}")
+            notes.append(f"{base} does not name {', '.join(unnamed)}")
             continue
         good.append(name)
         sums[name] = hashlib.sha256(data).hexdigest()
@@ -772,12 +1074,15 @@ def _parity(pattern, manifest: Path, sides: list[str], python: str):
 
 
 _TEST_FUNCTION = re.compile(r"^[ \t]*(?:async[ \t]+)?def[ \t]+test_", re.MULTILINE)
+_TEST_MODULE = re.compile(r"test_[^/\\]*\.py|[^/\\]*_test\.py")  # what pytest collects
 # A comment, or a string literal (triple-quoted first), as Python's tokenizer reads them left
-# to right: a quote inside a comment and a hash inside a string are both swallowed whole.
+# to right: a quote inside a comment and a hash inside a string are both swallowed whole. A
+# backslash escapes the next character, a newline too (an escaped quote does not end a
+# string; a backslash-newline continues a one-line string), in raw strings as well.
 _STRINGS_AND_COMMENTS = re.compile(
     r"#[^\n]*"
-    r'|[rRbBuUfF]{0,2}(?:"""[\s\S]*?"""' r"|'''[\s\S]*?'''"
-    r'|"(?:\\.|[^"\\\n])*"' r"|'(?:\\.|[^'\\\n])*')"
+    r'|[rRbBuUfF]{0,2}(?:"""(?:\\[\s\S]|[^\\])*?"""' r"|'''(?:\\[\s\S]|[^\\])*?'''"
+    r'|"(?:\\[\s\S]|[^"\\\n])*"' r"|'(?:\\[\s\S]|[^'\\\n])*')"
 )
 
 
@@ -785,8 +1090,17 @@ def _keep_lines(match: re.Match) -> str:
     return "\n" * match.group().count("\n")
 
 
-def _names(text: str, word: str) -> bool:
-    return re.search(rf"(?<![A-Za-z0-9_]){re.escape(word)}(?![A-Za-z0-9_])", text) is not None
+def _names_side(code: str, side: str, sides: list[str]) -> bool:
+    """`side` named as a whole word, not as part of a longer side's word (pkg.jtc inside
+    pkg.jtc.cpp names only the C++ module)."""
+    for other in sides:
+        if other != side and side in other:
+            code = re.sub(_whole_word(other), " ", code)
+    return re.search(_whole_word(side), code) is not None
+
+
+def _whole_word(word: str) -> str:
+    return rf"(?<![A-Za-z0-9_]){re.escape(word)}(?![A-Za-z0-9_])"
 
 
 # --------------------------------------------------------------------------------------------
@@ -803,6 +1117,9 @@ class _Definition:
     qualname: str
     node: ast.AST  # its ClassDef or FunctionDef
     info: _Module
+    # True when the name is bound otherwise in another branch of an `if` (`if HAVE_LIBRARY:
+    # class MoverCpp ... else: MoverCpp = Mover`): source cannot say which one runs.
+    conditional: bool = False
 
 
 @dataclasses.dataclass(frozen=True)
@@ -827,6 +1144,7 @@ class _Module:
     # local name -> ("def", node) | ("import", "dotted.origin") | ("alias", expr) | ("other", None)
     bindings: dict
     stars: list  # modules a `from x import *` reads
+    conditional: set = dataclasses.field(default_factory=set)  # names bound in if AND else
 
 
 def _module(name: str) -> _Module | _Missing | _Unreadable:
@@ -899,6 +1217,10 @@ def _scan(statements, info: _Module, package: str, *, override: bool) -> None:
                 for name in _bound_names(target):
                     bind(name, ("other", None), first_wins)
         elif isinstance(node, ast.If):
+            if node.orelse:
+                info.conditional |= _bound_in(node.body, info, package) & _bound_in(
+                    node.orelse, info, package
+                )
             _scan(node.body, info, package, override=override)
             _scan(node.orelse, info, package, override=False)
         elif isinstance(node, ast.Try):
@@ -909,6 +1231,12 @@ def _scan(statements, info: _Module, package: str, *, override: bool) -> None:
             _scan(node.finalbody, info, package, override=override)
         elif isinstance(node, (ast.With, ast.For)):
             _scan(node.body, info, package, override=override)
+
+
+def _bound_in(statements, info: _Module, package: str) -> set[str]:
+    scratch = _Module(info.name, info.tree, {}, [])
+    _scan(statements, scratch, package, override=True)
+    return set(scratch.bindings)
 
 
 def _bound_names(target: ast.expr) -> list[str]:
@@ -937,10 +1265,17 @@ def _lookup(module: str, parts: list[str], depth: int):
     if not isinstance(info, _Module):
         return info
     first, rest = parts[0], parts[1:]
+    found = _lookup_binding(info, module, first, rest, depth)
+    if first in info.conditional and isinstance(found, _Definition):
+        return dataclasses.replace(found, conditional=True)
+    return found
+
+
+def _lookup_binding(info: _Module, module: str, first: str, rest: list[str], depth: int):
     binding = info.bindings.get(first)
     if binding is None:
         for star in info.stars:
-            found = _lookup(star, parts, depth + 1)
+            found = _lookup(star, [first, *rest], depth + 1)
             if not isinstance(found, _Missing):
                 return found
         if first in _BUILTIN_NAMES:
@@ -1071,7 +1406,9 @@ def _keeps_annotations(node: ast.ClassDef) -> bool:
     )
 
 
-def _class_names(definition: _Definition, seen: set | None = None) -> tuple[set[str], list[str]]:
+def _class_names(
+    definition: _Definition, seen: set | None = None, instance: bool = True
+) -> tuple[set[str], list[str]]:
     """(every name a class shows from outside, the bases that could not be followed).
 
     Names: class attributes, methods, properties, nested classes, __slots__, self.x assignments
@@ -1110,19 +1447,39 @@ def _class_names(definition: _Definition, seen: set | None = None) -> tuple[set[
                     body(handler.body)
 
     body(node.body)
-    names |= _instance_names(definition)
+    if instance:
+        names |= _instance_names(definition)
+    # WHY: a base's __init__ sets its self.x only when it runs; a class whose own __init__
+    # never calls it (no super().__init__(), no Base.__init__(self)) has none of those names.
+    init = _member(node, "__init__")
+    inherits_instance = instance and (
+        not isinstance(init, (ast.FunctionDef, ast.AsyncFunctionDef)) or _calls_base_init(init)
+    )
     unreadable: list[str] = []
     for base in node.bases:
         parent = _base(base, definition)
         if parent is _STANDARD:
             continue
         if isinstance(parent, _Definition) and isinstance(parent.node, ast.ClassDef):
-            more, bad = _class_names(parent, seen)
+            more, bad = _class_names(parent, seen, inherits_instance)
             names |= more
             unreadable += bad
         else:
             unreadable.append(f"{ast.unparse(base)} ({parent.reason})")
     return names, unreadable
+
+
+def _calls_base_init(init) -> bool:
+    """True when __init__ calls super().__init__(...) or SomeBase.__init__(self, ...)."""
+    for inner in ast.walk(init):
+        if (
+            isinstance(inner, ast.Call)
+            and isinstance(inner.func, ast.Attribute)
+            and inner.func.attr == "__init__"
+            and not (isinstance(inner.func.value, ast.Name) and inner.func.value.id in ("self",))
+        ):
+            return True
+    return False
 
 
 def _strings(expr: ast.expr) -> set[str]:
@@ -1153,7 +1510,8 @@ def _instance_names(definition: _Definition) -> set[str]:
                 for target in inner.targets:
                     names.update(_assigned(target, own))
             elif isinstance(inner, ast.AnnAssign):
-                names.update(_assigned(inner.target, own))
+                if inner.value is not None:  # `self.x: str` alone assigns nothing
+                    names.update(_assigned(inner.target, own))
             elif (
                 isinstance(inner, ast.Call)
                 and isinstance(inner.func, ast.Attribute)
@@ -1221,7 +1579,7 @@ def _same(first: _Definition, second: _Definition) -> bool:
     )
 
 
-def _lacks(python: str, cpp: str, needs) -> str:
+def _lacks(python: str, cpp: str, needs, listing: bool = False) -> str:
     """"" when the twin has the reference's outside, else the sentence naming what it lacks."""
     reference = _lookup_target(python)
     twin = _lookup_target(cpp)
@@ -1233,6 +1591,17 @@ def _lacks(python: str, cpp: str, needs) -> str:
         return f"the outside of {python} cannot be read from source, so it cannot be compared"
     if isinstance(twin, _Definition) and _same(twin, reference):
         return f"{cpp} is the Python reference {python} itself, not a C++ implementation"
+    if not isinstance(twin, _Definition) or twin.conditional:
+        # WHY imported here: source cannot say what this name is at run time (a compiled
+        # module, an accelerator import that falls back to the Python one, a name bound in
+        # the branches of an if, None). What it is, is what runs.
+        loaded = _loaded_twin(cpp, listing)
+        if isinstance(loaded, str):
+            return loaded
+        if loaded is _load_target(python):
+            return f"{cpp} is the Python reference {python} itself, not a C++ implementation"
+        if not callable(loaded):
+            return f"{cpp} is {loaded!r}, which cannot be called, so there is no C++ side to run"
     if isinstance(reference.node, ast.ClassDef):
         if needs is not None:
             wanted = _needed(needs)
@@ -1247,6 +1616,11 @@ def _lacks(python: str, cpp: str, needs) -> str:
                 )
             wanted = {name for name in names if not name.startswith("_")}
         if isinstance(twin, _Definition) and not isinstance(twin.node, ast.ClassDef):
+            if needs is not None:
+                return (
+                    f"{cpp} is a function, so the names needs= asks for "
+                    f"({', '.join(sorted(wanted))}) cannot be read from what it returns"
+                )
             if _takes_no_arguments(twin.node):
                 # A like_keras block's twin may be a zero-argument function returning a
                 # component (lk.native(...)): its outside is the component's ports, which
@@ -1254,12 +1628,18 @@ def _lacks(python: str, cpp: str, needs) -> str:
                 return ""
             return f"{cpp} is a function but {python} is a class, so their outsides differ"
         if isinstance(twin, _Definition):
+            if _inherits(twin, reference):
+                own = _class_names(twin, {(reference.module, reference.qualname)})[0]
+                if not own & wanted:
+                    # WHY: every name of the outside comes from the reference, so the
+                    # reference's code is all that runs.
+                    return (
+                        f"{cpp} subclasses the Python reference {python} and defines none of "
+                        "its outside itself, so only the reference's code runs"
+                    )
             have = _class_names(twin)[0]
         else:
-            loaded = _load_target(cpp)  # a compiled twin with no source: read with dir()
-            if loaded is _load_target(python):
-                return f"{cpp} is the Python reference {python} itself, not a C++ implementation"
-            have = {name for name in dir(loaded)}
+            have = {name for name in dir(loaded)}  # a compiled twin with no source
         have |= set(dir(object))
         missing = sorted(wanted - have)
         return _LACKS + ", ".join(missing) if missing else ""
@@ -1273,6 +1653,28 @@ def _lacks(python: str, cpp: str, needs) -> str:
         have = _parameters(twin.node)
     missing = [name for name in _ordered_parameters(reference.node) if name not in have]
     return _LACKS + ", ".join(missing) if missing else ""
+
+
+def _loaded_twin(cpp: str, listing: bool):
+    """The twin object, or (for problems()) the sentence saying why it cannot be loaded."""
+    try:
+        return _load_target(cpp)
+    except (ImportError, AttributeError) as error:
+        if not listing:
+            raise  # WHY: choose and find never hide a broken declaration behind Python
+        return f"the C++ implementation {cpp} cannot be loaded: {error}"
+
+
+def _inherits(definition: _Definition, ancestor: _Definition, depth: int = 0) -> bool:
+    if depth > _DEPTH or not isinstance(definition.node, ast.ClassDef):
+        return False
+    for base in definition.node.bases:
+        parent = _base(base, definition)
+        if isinstance(parent, _Definition) and (
+            _same(parent, ancestor) or _inherits(parent, ancestor, depth + 1)
+        ):
+            return True
+    return False
 
 
 # Dunder names a Protocol body can hold that are not part of what a slot calls.
@@ -1340,7 +1742,11 @@ def problems(package: str) -> list[str]:
             # package whose declarations were never read at all.
             return [f"{package}: {missing}"]
         found = []
-        for python, row in _rows_in(manifest).items():
+        rows = _rows_in(manifest)
+        for python in rows:
+            if ":" in python:
+                _one_row_per_part(python, rows, manifest)
+        for python, row in rows.items():
             own, _ = _manifest_for(_split(python)[0])
             if own is None or not os.path.samefile(own, manifest):
                 # WHY: the reader finds a part's rows from the first name of its python, so a
@@ -1363,9 +1769,12 @@ def find(python: str, language: str = "cpp") -> dict | None:
     """like_keras's entry point (group "like_keras.implementations"): the row for `python` as a
     plain dict {python, language, target, arguments, parity, why}. "target" is "" with "why"
     filled when the row exists but does not count; None when there is no row or no manifest.
-    A .so target is an absolute path."""
-    target, _ = _reference(python)
+    A .so target is an absolute path. A key that is no "module:attribute" (like_keras keys a
+    native node by its library path) has no row: None."""
     word = _word(language, "find's language")
+    if isinstance(python, str) and (":" not in python or _is_library(python)):
+        return None
+    target, _ = _reference(python)
     if word == "python":
         return {"python": target, "language": "python", "target": target, "arguments": {},
                 "parity": [], "why": "the line says python"}

@@ -1097,3 +1097,869 @@ def test_the_ruler_passes_under_the_python_the_real_repositories_run(checkout, t
         capture_output=True, text=True, env=env, cwd=ruler.parents[1], timeout=600,
     )
     assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-2000:]
+
+
+# ============================================================================================
+# Attack round 2
+# ============================================================================================
+# What round 1 left standing, pointed at more of the real code: robot_bt's own call shape for
+# its two engines, the wiring table robot_skills really declares, the second C++ controller on
+# robot_controllers' port branch (the one the real pick-loop cell builds), like_keras's own key
+# for a node of its reference cell, and a Choice crossing to another process.
+#
+# A test whose docstring starts with DEFECT fails on the commit it was written against
+# (a51cc49). The others are attacks that held.
+
+BRANCHING = "robot_controllers.controllers.branching_jtc:BranchingJointTrajectoryController"
+BRANCHING_CPP = (
+    "robot_controllers.controllers.branching_jtc_cpp:BranchingJointTrajectoryControllerCpp"
+)
+ARM = "kpi.tasks.arm_cell.arm_controller_py:ArmControllerPy"
+# The contract's JTC row without its optional cpp_available line: neither checkout defines
+# that function yet (the OTHER_REPOSITORY test above keeps the line).
+JTC_ROW_THAT_RESOLVES = JTC_ROW.replace(f'cpp_available = "{JTC_AVAILABLE}"\n', "")
+BOTH_CONTROLLER_ROWS = JTC_ROW_THAT_RESOLVES + f"""
+[[implementations]]
+python = "{BRANCHING}"
+cpp    = "{BRANCHING_CPP}"
+parity = "tests/test_cpp_parity*.py"
+"""
+
+
+def tree_folder(folder: Path) -> Path:
+    """A tree folder robot_bt can load, holding the one tree `T`."""
+    trees = folder / "trees"
+    (trees / "subtrees").mkdir(parents=True)
+    (trees / "leaves").mkdir()
+    (trees / "subtrees" / "T.xml").write_text(TREE_XML, encoding="utf-8")
+    return trees
+
+
+def fastest(measure, tries: int = 3) -> float:
+    """The best of up to `tries` fresh processes, so a busy machine is not called a defect."""
+    took = measure()
+    for _ in range(tries - 1):
+        if took <= START_UP_BUDGET_MS:
+            break
+        took = min(took, measure())
+    return took
+
+
+# --------------------------------------------------------------------------------------------
+# robot_bt: the call sites the real package has
+# --------------------------------------------------------------------------------------------
+
+BT2_PROBE = '''
+import base64, copy, dataclasses, pickle
+from robot_msgs import language as L
+from robot_bt import cpp_controller
+from robot_bt.cpp_controller import LeafSpec, Scripted, tree_controller
+
+KEY, FOLDER = sys.argv[1], sys.argv[2]
+
+class Recorder:
+    """Stands in for robot_bt's C++ controller while cpp_available answers "", so every step
+    below is the same on a machine where the C++ library is not built."""
+    engine = "cpp"
+    def __init__(self, repo, tree_id, **options):
+        self.options = {key: value for key, value in sorted(options.items()) if key != "scripted"}
+
+def with_cpp_recorded(call):
+    real = cpp_controller.CppTreeController, cpp_controller.cpp_available
+    cpp_controller.CppTreeController = Recorder
+    cpp_controller.cpp_available = lambda *args, **kwargs: ""
+    try:
+        return call()
+    finally:
+        cpp_controller.CppTreeController, cpp_controller.cpp_available = real
+
+def scripted():
+    return Scripted([LeafSpec("Check", kind="condition"), LeafSpec("Work")],
+                    {"Work": "RUNNING,RUNNING,SUCCESS"})
+
+def what_was_built(line, built):
+    return {"type": type(built).__name__, "engine": built.engine,
+            "options": getattr(built, "options", None), "rows": line.rows(),
+            "first_line": line.report().splitlines()[0]}
+
+# 1. The line says python for the tree; the call site still carries the selector the real
+#    CellWiring has a field for (`engine`).
+def the_call_site_says_cpp(line_value):
+    line = L.Language.of(line_value)
+    built = line.build("tree", tree_controller, FOLDER, "T", engine="cpp")
+    return what_was_built(line, built)
+attempt("python_word_engine_cpp",
+        lambda: with_cpp_recorded(lambda: the_call_site_says_cpp("python")))
+attempt("tree_python_engine_cpp",
+        lambda: with_cpp_recorded(lambda: the_call_site_says_cpp({"*": "cpp", "tree": "python"})))
+
+# 2. robot_bt's own call shape: ONE call site hands engine_clock_timeout to either engine.
+def one_call_site(word):
+    line = L.Language(word)
+    built = line.build("tree", tree_controller, FOLDER, "T", engine_clock_timeout=True,
+                       scripted=scripted())
+    return what_was_built(line, built)
+attempt("call_site_python", lambda: with_cpp_recorded(lambda: one_call_site("python")))
+attempt("call_site_cpp", lambda: with_cpp_recorded(lambda: one_call_site("cpp")))
+
+# 3. A Choice made here, for a far process to build.
+def chosen():
+    line = L.Language("cpp")
+    choice = line.choose("tree", tree_controller)
+    OUT["chosen"] = record(choice)
+    OUT["chosen_row"] = line.rows()[0]
+    return choice
+choice = with_cpp_recorded(chosen)
+attempt("pickled", lambda: base64.b64encode(pickle.dumps(choice)).decode())
+attempt("deep_copied", lambda: record(copy.deepcopy(choice)))
+attempt("as_dict", lambda: dataclasses.asdict(choice))
+'''
+
+FAR_PROBE = '''
+import base64, pickle
+from robot_msgs import language as L
+from robot_bt import cpp_controller
+
+KEY, FOLDER, PICKLED, ROW = sys.argv[1], sys.argv[2], sys.argv[3], json.loads(sys.argv[4])
+attempt("row_on_this_side", lambda: L.find(KEY))
+
+class Recorder:
+    engine = "cpp"
+    def __init__(self, repo, tree_id, **options):
+        self.options = dict(sorted(options.items()))
+cpp_controller.CppTreeController = Recorder
+
+def built_from(choice):
+    built = choice.load()(FOLDER, "T", keep_rows=3)
+    return {"type": type(built).__name__, "options": built.options}
+if PICKLED:
+    attempt("from_pickle", lambda: built_from(pickle.loads(base64.b64decode(PICKLED))))
+attempt("from_row", lambda: built_from(L.Choice(
+    ROW["slot"], ROW["asked"], ROW["ran"], ROW["target"], ROW["why"], tuple(ROW["parity"]),
+    ROW["arguments"])))
+'''
+
+
+@pytest.fixture(scope="module")
+def tree_r2(tmp_path_factory):
+    """Round 2's answers about the real tree controller, from the contract's own row."""
+    cache: dict = {}
+
+    def facts() -> dict:
+        if not cache:
+            checkout = real(ROBOT_BT)
+            folder = tmp_path_factory.mktemp("robot_bt_r2")
+            staged = stage(folder / "checkout", checkout, TREE_ROW)
+            trees = tree_folder(folder)
+            cache.update(
+                run_probe(BT2_PROBE, paths=[staged / "src"], cwd=folder, argv=[TREE, trees])
+            )
+            cache.update(staged=str(staged), trees=str(trees), checkout=str(checkout))
+        return cache
+
+    return facts
+
+
+@pytest.mark.parametrize("line", ["python_word", "tree_python"])
+def test_r2_the_record_says_what_ran_when_the_call_site_still_says_engine_cpp(tree_r2, line):
+    """DEFECT (round 1's lying record, the other way round). The line says python for the tree
+    (`"python"`, or `{"*": "cpp", "tree": "python"}` to debug the tree in Python), and the call
+    site still passes the selector the row declares: `build("tree", tree_controller, repo, "T",
+    engine="cpp")`. robot_skills' real CellWiring has an `engine` field, so `engine=wiring.engine`
+    is the call a migrated cell makes. robot_bt's factory then builds its C++ controller while
+    the record and the first printed line say Python ran ("0 of 1 parts ran C++").
+
+    Contract 2 and 5: `language`/`ran` is "what actually runs". Contract 7: the whole-run proof
+    compares a python run with a cpp run, so a "python" run that ticked the C++ tree makes that
+    comparison C++ against C++ and it passes having proved nothing. Round 1 closed this only
+    where C++ counts (the collision is refused there); refusing here too, or recording what
+    ran, are both fine."""
+    answer = tree_r2()[f"{line}_engine_cpp"]
+    if raised(answer):  # refused: the line decides what runs
+        assert answer["raised"] in ("TypeError", "ValueError"), raised(answer)
+        return
+    (row,) = answer["rows"]
+    assert answer["type"] == "Recorder", "robot_bt's factory took its C++ branch"
+    assert row["ran"] == answer["engine"], (
+        f"robot_bt built its {answer['engine']} controller, and the record says ran "
+        f"{row['ran']} ({row['why']}); first line: {answer['first_line']!r}"
+    )
+
+
+def test_r2_one_call_site_passing_engine_clock_timeout_runs_under_both_words(tree_r2):
+    """DEFECT. robot_bt's Python controller takes `engine_clock_timeout` on purpose ("taken
+    here so one call site can switch engines", cpp_controller.py) and its conformance kit
+    passes it to both engines from one call. The contract's row sets the same keyword
+    (`cpp_arguments = { engine = "cpp", engine_clock_timeout = true }`). So this one call,
+    `build("tree", tree_controller, repo, "T", engine_clock_timeout=True)`, builds under
+    LANGUAGE = "python" and raises TypeError under LANGUAGE = "cpp", although the call and the
+    row agree on the value: changing the one line breaks a script that ran.
+
+    Contract 1: "One line switches a robot stack between Python and C++". A keyword that
+    disagrees with the row must be refused (round 1); one that agrees with it is no collision.
+    The same call must do the same kind of thing under both words: build under both, or be
+    refused under both."""
+    facts = tree_r2()
+    python, cpp = facts["call_site_python"], facts["call_site_cpp"]
+    assert bool(raised(python)) == bool(raised(cpp)), (
+        f"the same call under the python word: {raised(python) or 'built ' + python['type']}; "
+        f"under the cpp word: {raised(cpp) or 'built ' + cpp['type']}"
+    )
+    if raised(cpp):
+        return
+    assert (python["type"], cpp["type"]) == ("PythonTreeController", "Recorder")
+    assert cpp["options"] == {"engine_clock_timeout": True}
+    assert [row["ran"] for row in python["rows"] + cpp["rows"]] == ["python", "cpp"]
+
+
+def test_r2_a_choice_is_handed_to_a_far_process_that_builds_exactly_that(tree_r2, tmp_path):
+    """DEFECT. Contract 4: for a part placed in another process "the launcher chooses ... the
+    far side builds exactly that and never resolves a second time"; Choice.load's own docstring:
+    "a launcher hands a far process this Choice". robot_bt's WorkerCall takes any
+    concurrent.futures executor, and a process pool hands its arguments over by pickle. A
+    Choice cannot be pickled since `arguments` became a mappingproxy (every Choice, also one
+    with no arguments): `TypeError: cannot pickle 'mappingproxy' object`.
+
+    The launcher chooses on a checkout that declares the row; the far side is the real
+    robot_bt checkout, which declares none, and must build the C++ controller with the row's
+    arguments from the Choice alone."""
+    facts = tree_r2()
+    pickled = facts["pickled"]
+    assert not raised(pickled), f"the launcher cannot hand the Choice over: {raised(pickled)}"
+    far = run_probe(
+        FAR_PROBE, paths=[Path(facts["checkout"]) / "src"], cwd=tmp_path,
+        argv=[TREE, facts["trees"], pickled, json.dumps(facts["chosen_row"])],
+    )
+    assert not raised(far["from_pickle"]), raised(far["from_pickle"])
+    assert far["from_pickle"] == {
+        "type": "Recorder", "options": {"engine_clock_timeout": True, "keep_rows": 3},
+    }
+
+
+@pytest.mark.parametrize("how", ["deep_copied", "as_dict"])
+def test_r2_a_choice_can_be_copied_and_turned_into_a_dict(tree_r2, how):
+    """DEFECT (the same root). Choice is a frozen dataclass (contract 2), and the two things a
+    caller does with a record, `copy.deepcopy(choice)` and `dataclasses.asdict(choice)` (the
+    obvious way to send it as JSON), both raise `cannot pickle 'mappingproxy' object`."""
+    facts = tree_r2()
+    assert not raised(facts[how]), raised(facts[how])
+    assert facts[how] == facts["chosen"]
+
+
+def test_r2_a_far_side_builds_the_same_controller_from_the_launchers_row(tree_r2, tmp_path):
+    """HELD. What does cross today: the JSON row. A Choice built by hand from the launcher's
+    `rows()` row loads tree_controller with the row's cpp_arguments on a side that declares no
+    row, without reading any robot-sdk.toml again."""
+    facts = tree_r2()
+    far = run_probe(
+        FAR_PROBE, paths=[Path(facts["checkout"]) / "src"], cwd=tmp_path,
+        argv=[TREE, facts["trees"], "", json.dumps(facts["chosen_row"])],
+    )
+    assert json.loads(json.dumps(facts["chosen_row"])) == facts["chosen_row"]
+    assert not raised(far["from_row"]), raised(far["from_row"])
+    assert far["from_row"] == {
+        "type": "Recorder", "options": {"engine_clock_timeout": True, "keep_rows": 3},
+    }
+
+
+# --------------------------------------------------------------------------------------------
+# The real wiring table (robot_skills CellWiring) holding the real joint trajectory controller
+# --------------------------------------------------------------------------------------------
+
+TABLE2_PROBE = '''
+import dataclasses
+import numpy as np
+from robot_msgs import language as L
+from robot_msgs.trajectory import JointTrajectory
+from robot_controllers.controllers.joint_trajectory import (
+    JointTrajectoryConfig, JointTrajectoryController)
+from robot_skills.pick_loop.bt_parts import CellWiring
+
+def trajectory():
+    return JointTrajectory(
+        t=np.array([0.0, 0.05, 0.1, 0.2]), joint_names=("a", "b"),
+        positions=np.array([[0.0, 0.0], [0.1, 0.2], [0.2, 0.4], [0.25, 0.5]]),
+        velocities=np.array([[0.0, 0.0], [1.0, 2.0], [1.0, 2.0], [0.0, 0.0]]))
+
+class Device:
+    """A stand-in for a part the cell wires in."""
+
+def table(**parts):
+    values = {field.name: Device() for field in dataclasses.fields(CellWiring)}
+    values.update(trees={}, engine="python", **parts)
+    return CellWiring(**values)
+
+# 1. "One more entry per part": the user names the table's own field; the script named the
+#    slot something else when it built the part.
+def the_line_names_the_tables_field():
+    line = L.Language.of({"*": "cpp", "jtc": "python"})
+    jtc = line.build("arm", JointTrajectoryController, trajectory(), JointTrajectoryConfig())
+    OUT["built_under_arm"] = type(jtc).__name__
+    wiring = table(jtc=jtc)
+    return {"rows": line.rows(wiring), "first_line": line.report(wiring).splitlines()[0]}
+attempt("line_names_field", the_line_names_the_tables_field)
+
+# 2. The package's declared C++ twin, bound on the table without the line.
+def twin():
+    from robot_controllers.controllers.joint_trajectory_cpp import JointTrajectoryControllerCpp
+    return JointTrajectoryControllerCpp(trajectory(), JointTrajectoryConfig())
+attempt("twin_builds", lambda: type(twin()).__name__)
+def the_twin_bound_directly():
+    line = L.Language("cpp")
+    wiring = table(jtc=twin())
+    return {"rows": line.rows(wiring), "first_line": line.report(wiring).splitlines()[0]}
+attempt("twin_bound_directly", the_twin_bound_directly)
+'''
+
+
+@pytest.fixture(scope="module")
+def table_r2(tmp_path_factory):
+    cache: dict = {}
+
+    def facts(name: str) -> dict:
+        if name not in cache:
+            checkout, skills = real(JTC_CHECKOUTS[name]), real(ROBOT_SKILLS)
+            folder = tmp_path_factory.mktemp(f"table_{name}")
+            staged = stage(folder / "checkout", checkout, JTC_ROW_THAT_RESOLVES)
+            cache[name] = run_probe(
+                TABLE2_PROBE, paths=[staged / "src", skills / "src"], cwd=folder
+            )
+        return cache[name]
+
+    return facts
+
+
+@pytest.mark.parametrize("checkout", list(JTC_CHECKOUTS))
+def test_r2_a_line_key_naming_a_real_table_field_is_not_silently_ignored(table_r2, checkout):
+    """DEFECT. The line is `{"*": "cpp", "jtc": "python"}`: `jtc` is the name of the part on
+    robot_skills' real CellWiring ("a part is one slot of a cell's wiring table"). The script
+    built that controller as `build("arm", JointTrajectoryController, ...)` and put it on the
+    table's `jtc` field. The key then decides nothing (slot `arm` asks "*", so C++ is asked, and
+    on the port branch the C++ controller is what the table holds), and `rows(wiring)` raises
+    nothing: no row is named `jtc`, the part is listed as `arm asked cpp`.
+
+    Contract 4: "A key on the line that named no part (a typo such as `jct=`) raises ValueError
+    when rows()/report() is made, listing the real parts." The round-1 rule "a field holding
+    what this line built under another name is that part" drops the `jtc` row but still counts
+    the key as used. Either the ValueError, or a `jtc` row that was asked python."""
+    answer = table_r2(checkout)["line_names_field"]
+    if raised(answer):
+        assert answer["raised"] == "ValueError" and "jtc" in answer["message"], raised(answer)
+        return
+    by_slot = {row["slot"]: row for row in answer["rows"]}
+    built = table_r2(checkout)["built_under_arm"]
+    assert "jtc" in by_slot and by_slot["jtc"]["asked"] == "python", (
+        f'the line says jtc="python"; the table\'s jtc field holds a {built} recorded as '
+        f"arm asked {by_slot['arm']['asked']} ran {by_slot['arm']['ran']}, no row is named "
+        f"jtc, and nothing was raised ({answer['first_line']})"
+    )
+
+
+@pytest.mark.parametrize("checkout", list(JTC_CHECKOUTS))
+def test_r2_the_declared_cpp_twin_on_the_real_table_is_not_recorded_as_python(table_r2, checkout):
+    """DEFECT (the contract's own model is short here: it assumes a part never offered to the
+    line is Python). The cell binds `JointTrajectoryControllerCpp(...)` on CellWiring.jtc
+    itself, as code written before the line does (robot_controllers' registry has had a
+    `joint_trajectory_controller_cpp` entry all along). robot_controllers' robot-sdk.toml
+    declares that class as the `cpp` of a row, so the line can know what it is. The row reads
+    `jtc asked cpp ran python ...joint_trajectory_cpp:JointTrajectoryControllerCpp` and the
+    first line "0 of 15 parts ran C++": a `ran` that contradicts the `target` beside it.
+
+    Contract 5: `ran` is what ran, and the first line exists "so a speed number from a
+    mostly-Python cpp run cannot be misread"; here a C++ controller's speed is booked to
+    Python."""
+    facts = table_r2(checkout)
+    if raised(facts["twin_builds"]):
+        pytest.skip(f"the C++ controller cannot be built here: {raised(facts['twin_builds'])}")
+    answer = facts["twin_bound_directly"]
+    assert not raised(answer), raised(answer)
+    row = {row["slot"]: row for row in answer["rows"]}["jtc"]
+    assert row["target"] == JTC_CPP
+    assert row["ran"] == "cpp", (
+        f"the table holds a {facts['twin_builds']} and its row says ran {row['ran']} "
+        f"({row['why']}); first line: {answer['first_line']!r}"
+    )
+
+
+# --------------------------------------------------------------------------------------------
+# robot_controllers' port branch: the second real pair, the one the pick-loop cell builds
+# --------------------------------------------------------------------------------------------
+
+BRANCHING_PROBE = '''
+from robot_msgs import language as L
+from robot_controllers.controllers.branching_jtc import BranchingJointTrajectoryController
+
+KEY, CPP_MODULE = sys.argv[1], "robot_controllers.controllers.branching_jtc_cpp"
+line = L.Language("cpp")
+timed("choice", lambda: record(line.choose("jtc", BranchingJointTrajectoryController)))
+OUT["adapter_imported_by_choose"] = CPP_MODULE in sys.modules
+attempt("rows", lambda: line.rows())
+attempt("find", lambda: L.find(KEY))
+attempt("problems", lambda: L.problems("robot_controllers"))
+
+def built_names():
+    from robot_controllers.controllers.branching_jtc_cpp import (
+        BranchingJointTrajectoryControllerCpp)
+    public = lambda thing: sorted(name for name in dir(thing) if not name.startswith("_"))
+    return {"python": public(BranchingJointTrajectoryController()),
+            "cpp": public(BranchingJointTrajectoryControllerCpp())}
+attempt("built", built_names)
+
+def through_the_line(word):
+    line = L.Language(word)
+    built = line.build("jtc", BranchingJointTrajectoryController)  # the real cell's call
+    return {"type": type(built).__name__, "status": built.status, "message": built.message,
+            "rows": line.rows()}
+attempt("run_python", lambda: through_the_line("python"))
+attempt("run_cpp", lambda: through_the_line("cpp"))
+'''
+
+
+@pytest.fixture(scope="module")
+def branching_facts(tmp_path_factory):
+    cache: dict = {}
+
+    def facts(*, fresh: bool = False) -> dict:
+        if not cache or fresh:
+            checkout = real(ROBOT_CONTROLLERS_PORT)
+            adapter = checkout / "src/robot_controllers/controllers/branching_jtc_cpp.py"
+            if not adapter.is_file():
+                pytest.skip(f"{checkout} has no C++ branching controller")
+            folder = tmp_path_factory.mktemp("robot_controllers_branching")
+            staged = stage(folder / "checkout", checkout, BOTH_CONTROLLER_ROWS)
+            answers = run_probe(
+                BRANCHING_PROBE, paths=[staged / "src"], cwd=folder, argv=[BRANCHING]
+            )
+            cache.clear()
+            cache.update(answers, staged=str(staged), checkout=str(checkout))
+        return cache
+
+    return facts
+
+
+def test_r2_the_branching_controller_runs_what_its_built_twins_show(branching_facts):
+    """HELD. The second real pair: BranchingJointTrajectoryController and its C++ twin on
+    cpp/jtc-v2 (the controller pick_loop_agent's cell builds). What the source reader decides is
+    what dir() of the two BUILT controllers shows, the parity files are the real ones that name
+    both, and deciding did not import the ctypes adapter."""
+    facts = branching_facts()
+    python_names, cpp_names = built_or_skip(facts)
+    missing = truly_missing(python_names, cpp_names)
+    choice = facts["choice"]
+    assert_says(choice, missing)
+    assert facts["adapter_imported_by_choose"] is False
+    if missing:
+        assert facts["find"]["target"] == "" and lacking(facts["find"]["why"]) == missing
+        return
+    oracle = parity_oracle(
+        Path(facts["checkout"]), "tests/test_cpp_parity*.py",
+        ["BranchingJointTrajectoryController", "BranchingJointTrajectoryControllerCpp"],
+    )
+    (row,) = facts["rows"]
+    assert oracle and choice["parity"] == sorted(oracle) and row["parity_sha256"] == oracle
+    assert (choice["target"], facts["find"]["target"]) == (BRANCHING_CPP, BRANCHING_CPP)
+    assert not [line for line in facts["problems"] if "Branching" in line]
+
+
+def test_r2_the_real_cells_own_call_builds_each_side_with_no_arguments(branching_facts):
+    """HELD. pick_loop_agent's cell builds `BranchingJointTrajectoryController()` with no
+    arguments. Through the line that one call builds the reference under "python" and the C++
+    twin under "cpp" (where it counts), both idle with the same message."""
+    facts = branching_facts()
+    python_names, cpp_names = built_or_skip(facts)
+    python, cpp = facts["run_python"], facts["run_cpp"]
+    assert not raised(python) and not raised(cpp), (raised(python), raised(cpp))
+    assert python["type"] == "BranchingJointTrajectoryController"
+    assert [row["ran"] for row in python["rows"]] == ["python"]
+    if truly_missing(python_names, cpp_names):
+        assert cpp["type"] == "BranchingJointTrajectoryController"
+        assert [row["ran"] for row in cpp["rows"]] == ["python"]
+        return
+    assert cpp["type"] == "BranchingJointTrajectoryControllerCpp"
+    assert [row["ran"] for row in cpp["rows"]] == ["cpp"]
+    assert (cpp["status"], cpp["message"]) == (python["status"], python["message"])
+
+
+def test_r2_choosing_the_branching_controller_fits_the_start_up_budget(branching_facts):
+    """HELD. The first choose() for the part the real cell builds: two 600-line modules, their
+    shared base and three parity files, in a process that had imported only the reference."""
+    took = fastest(lambda: branching_facts(fresh=True)["choice_ms"])
+    assert took <= START_UP_BUDGET_MS, f"choose() took {took:.1f} ms"
+
+
+REGISTRY_PROBE = '''
+from pathlib import Path
+from robot_msgs import language as L
+from robot_controllers import CONTROLLERS
+from robot_controllers.bench.plant import ServoPlant
+
+manifest = Path(sys.argv[1])
+timed("no_rows", lambda: record(L.Language("cpp").choose("plant", ServoPlant)))
+targets = sorted({spec.target for spec in CONTROLLERS
+                  if spec.target and spec.target.startswith("robot_controllers.")
+                  and not spec.target.rpartition(":")[2].endswith("Cpp")})
+rows = "".join(
+    f'\\n[[implementations]]\\npython = "{target}"\\n'
+    f'cpp = "{target.replace(":", "_cpp:")}Cpp"\\nparity = "tests/test_cpp_parity*.py"\\n'
+    for target in targets)
+manifest.write_text(manifest.read_text(encoding="utf-8") + rows, encoding="utf-8")
+OUT["rows"] = targets
+timed("every_controller_has_a_row", lambda: record(L.Language("cpp").choose("plant", ServoPlant)))
+'''
+
+
+def test_r2_a_new_python_part_is_chosen_in_budget_when_every_controller_has_a_row(tmp_path):
+    """HELD, with a number worth knowing. Zach's end state is "most things in cpp and then the
+    new things in python". A part with NO row is matched against every row of its package by
+    reading each row's module from source (so another spelling of one part finds its row),
+    so its choose() costs more with every row the package declares: here about 3 ms without
+    rows and 15 to 20 ms once each controller in robot_controllers' own registry has one. Inside
+    the budget for this package; it grows with the rows (25 ms more for one row whose reference
+    sits in an 80 kB module such as robot_skills.pick_loop.loop)."""
+    checkout = ROBOT_CONTROLLERS_PORT if (ROBOT_CONTROLLERS_PORT / "robot-sdk.toml").is_file() \
+        else ROBOT_CONTROLLERS
+    checkout = real(checkout)
+    seen: list[dict] = []
+
+    def measure() -> float:
+        staged = stage(tmp_path / f"try{len(seen)}" / "checkout", checkout, "")
+        seen.append(run_probe(
+            REGISTRY_PROBE, paths=[staged / "src"], cwd=tmp_path, argv=[staged / "robot-sdk.toml"]
+        ))
+        return seen[-1]["every_controller_has_a_row_ms"]
+
+    took = fastest(measure)
+    facts = seen[-1]
+    assert len(facts["rows"]) >= 4, "the registry lists the package's controllers"
+    for label in ("no_rows", "every_controller_has_a_row"):
+        assert not raised(facts[label]), raised(facts[label])
+        assert facts[label]["language"] == "python"
+        assert facts[label]["why"].startswith("no C++ implementation declared in ")
+    assert took <= START_UP_BUDGET_MS, f"choose() took {took:.1f} ms with {len(facts['rows'])} rows"
+
+
+# --------------------------------------------------------------------------------------------
+# like_keras: the keys its own reference cell gives, and its one real Python / C++ pair
+# --------------------------------------------------------------------------------------------
+
+LK2_PROBE = '''
+from robot_msgs import language as L
+
+def set_up():
+    import like_keras as lk
+    from kpi.tasks.arm_cell.arm_controller_py import ArmControllerPy
+    from kpi.tasks.arm_cell.cell import CONFIG, LIBRARY, pick_cell
+    try:
+        from like_keras.deployment import _impl as key_of
+    except ImportError:  # like_keras's rule for a node's key, written out
+        def key_of(node):
+            kind = type(node)
+            return getattr(kind, "_lk_impl", f"{kind.__module__}:{kind.__qualname__}")
+    return lk, ArmControllerPy, CONFIG, LIBRARY, pick_cell, key_of
+
+ready = attempt("set_up", lambda: bool(set_up()))
+OUT["library_built"] = False
+if ready is True:
+    lk, ArmControllerPy, CONFIG, LIBRARY, pick_cell, key_of = set_up()
+    OUT["library"], OUT["library_built"] = str(LIBRARY), LIBRARY.is_file()
+if OUT["library_built"]:
+    # 1. like_keras's reference cell (kpi/tasks/arm_cell/cell.py): the arm is declared native.
+    cell = pick_cell(lk.native(LIBRARY, config=CONFIG))
+    OUT["keys"] = {name: key_of(getattr(cell, name)) for name in ("arm", "targets", "planner")}
+    for name, key in OUT["keys"].items():
+        attempt("find " + name, lambda: L.find(key))
+    # 2. The same pair through the plain line: a factory function and its function twin.
+    def through_the_line(word):
+        line = L.Language(word)
+        arm = line.build("arm", ArmControllerPy, config=CONFIG)
+        return {"type": type(arm).__name__, "key": key_of(arm),
+                "bases": [base.__name__ for base in type(arm).__mro__], "rows": line.rows()}
+    attempt("arm_python", lambda: through_the_line("python"))
+    attempt("arm_cpp", lambda: through_the_line("cpp"))
+    # 3. The key like_keras has for the Python arm, and the row asked for by that key.
+    OUT["python_arm_key"] = key_of(ArmControllerPy(config=CONFIG))
+    attempt("find_by_like_keras_key", lambda: L.find(OUT["python_arm_key"]))
+    attempt("find_by_name", lambda: L.find(sys.argv[1]))
+'''
+
+
+@pytest.fixture(scope="module")
+def lk_r2(tmp_path_factory):
+    cache: dict = {}
+
+    def facts() -> dict:
+        if not cache:
+            checkout = real(LIKE_KERAS)
+            if not (checkout / "kpi" / "tasks" / "arm_cell" / "cell.py").is_file():
+                pytest.skip("this like_keras checkout has no kpi/tasks/arm_cell")
+            folder = tmp_path_factory.mktemp("like_keras_r2")
+            staged = stage(folder / "checkout", checkout, f"""
+[[implementations]]
+python = "{ARM}"
+cpp    = "kpi_twins:arm_controller"
+parity = "kpi/consumer/test_consumer.py"
+""", links=("src", "tests", "kpi", "build"))
+            twins = folder / "twins"
+            twins.mkdir()
+            (twins / "kpi_twins.py").write_text(
+                '"""The C++ side of like_keras\'s arm controller: the reference\'s parameter."""\n'
+                "import like_keras as lk\n"
+                "from kpi.tasks.arm_cell.cell import LIBRARY\n\n\n"
+                "def arm_controller(config):\n"
+                "    return lk.native(LIBRARY, config=config)\n",
+                encoding="utf-8",
+            )
+            cache.update(run_probe(
+                LK2_PROBE, paths=[staged / "src", staged, twins], cwd=folder, argv=[ARM]
+            ))
+        if raised(cache["set_up"]):
+            pytest.skip(f"like_keras cannot be imported here: {raised(cache['set_up'])}")
+        if not cache["library_built"]:
+            pytest.skip("build/kpi/libarm_controller.so is not built in this like_keras checkout")
+        return cache
+
+    return facts
+
+
+def test_r2_find_answers_for_every_node_key_of_like_keras_reference_cell(lk_r2):
+    """DEFECT. like_keras asks the finder about a node by "the component's existing
+    module:qualname (`_impl`)" (contract 6), and find() answers "None when no row exists"
+    (contract 2). In like_keras's own reference cell (`pick_cell(lk.native(LIBRARY, ...))`,
+    kpi/tasks/arm_cell/cell.py) the arm is declared native, and like_keras's key for a native
+    node is the library's path (`_lk_impl = os.fspath(path)`, component.py). No row has that
+    key, so the answer is None; find() raises `ValueError: a reference is "module:attribute"`
+    instead, which would take describe()/start() down for every cell that already holds one C++
+    block the moment `language=` is passed. (`Language.choose(node_path, key)` raises the
+    same.)"""
+    facts = lk_r2()
+    keys = facts["keys"]
+    assert keys["arm"].endswith("libarm_controller.so"), "like_keras keys a native node by path"
+    for name, key in keys.items():
+        found = facts["find " + name]
+        assert not raised(found), f"find({key!r}) for node {name}: {raised(found)}"
+        assert found is None, f"no row is declared for {key}"
+
+
+def test_r2_the_plain_line_switches_like_keras_real_arm_pair(lk_r2):
+    """HELD. like_keras's one real pair, `ArmControllerPy(config)` and libarm_controller.so, as a
+    function row (`cpp` is a function with the reference's parameter that returns
+    `lk.native(...)`), held equal by the real kpi/consumer/test_consumer.py: "python" builds the
+    Python System, "cpp" builds the native block, and the record says which."""
+    facts = lk_r2()
+    python, cpp = facts["arm_python"], facts["arm_cpp"]
+    assert not raised(python) and not raised(cpp), (raised(python), raised(cpp))
+    assert python["type"] == "System" and "_Native" not in python["bases"]
+    assert [(row["ran"], row["target"]) for row in python["rows"]] == [("python", ARM)]
+    assert "_Native" in cpp["bases"] and cpp["key"].endswith("libarm_controller.so")
+    (row,) = cpp["rows"]
+    assert (row["ran"], row["target"]) == ("cpp", "kpi_twins:arm_controller")
+    assert row["parity"] == ["kpi/consumer/test_consumer.py"]
+    found = facts["find_by_name"]
+    assert found["target"] == "kpi_twins:arm_controller" and found["parity"] == row["parity"]
+
+
+@OTHER_REPOSITORY
+def test_r2_like_keras_key_for_its_python_arm_reaches_the_arms_row(lk_r2):
+    """OTHER REPOSITORY / CONTRACT (section 6). like_keras's one real Python / C++ pair cannot be
+    reached by the key the contract names. `ArmControllerPy` is a factory FUNCTION that returns
+    a plain `lk.System("arm_controller")`, so `_impl` of the Python arm is
+    "like_keras.system:System" (the same for every System a function builds), and its native
+    side's key is a path. A row keyed `kpi.tasks.arm_cell.arm_controller_py:ArmControllerPy`
+    (which find() resolves by name, see the test above) is never asked for by like_keras."""
+    facts = lk_r2()
+    assert facts["python_arm_key"] == ARM, facts["python_arm_key"]
+    assert not raised(facts["find_by_like_keras_key"]) and facts["find_by_like_keras_key"]
+
+
+def test_r2_robot_msgs_registers_find_for_like_keras(tmp_path):
+    """HELD. pyproject.toml names `robot_msgs.language:find` in the group like_keras loads, and
+    that name is the function this file tests."""
+    project = tomllib.loads((SRC.parent / "pyproject.toml").read_text(encoding="utf-8"))
+    points = project["project"]["entry-points"]["like_keras.implementations"]
+    assert points == {"robot_msgs": "robot_msgs.language:find"}
+    module, _, name = points["robot_msgs"].partition(":")
+    assert module == language.__name__ and getattr(language, name) is language.find
+
+
+# --------------------------------------------------------------------------------------------
+# Sweeps over everything the real packages define
+# --------------------------------------------------------------------------------------------
+
+PROTOCOL_PROBE = '''
+import importlib, pkgutil, warnings
+warnings.simplefilter("ignore")
+from robot_msgs import language as L
+from blank_part.reference import Reference
+
+LACKS = "the C++ implementation lacks: "
+OUT["checked"], OUT["wrong"] = [], {}
+for package in sys.argv[1:]:
+    try:
+        root = importlib.import_module(package)
+    except Exception:
+        continue
+    modules = [root]
+    for found in pkgutil.walk_packages(root.__path__, package + "."):
+        if found.name.rpartition(".")[2] == "__main__":
+            continue
+        try:
+            modules.append(importlib.import_module(found.name))
+        except BaseException:
+            pass  # an optional dependency this interpreter does not have
+    for module in modules:
+        for value in list(vars(module).values()):
+            if not (isinstance(value, type) and value.__module__ == module.__name__
+                    and getattr(value, "_is_protocol", False)):
+                continue
+            name = f"{value.__module__}:{value.__qualname__}"
+            members = set(value.__protocol_attrs__) - set(dir(object))
+            try:
+                choice = L.Language("cpp").choose("part", Reference, needs=value)
+            except Exception as error:
+                OUT["wrong"][name] = f"{type(error).__name__}: {error}"
+                continue
+            if choice.language == "cpp":
+                read = set()
+            elif choice.why.startswith(LACKS):
+                read = {word.strip() for word in choice.why[len(LACKS):].split(",")}
+            else:
+                OUT["wrong"][name] = choice.why
+                continue
+            OUT["checked"].append(name)
+            if read != members:
+                OUT["wrong"][name] = {"not read": sorted(members - read),
+                                      "invented": sorted(read - members)}
+'''
+
+
+def test_r2_every_real_protocol_given_as_needs_is_read_as_typing_reads_it(tmp_path):
+    """HELD. `needs=` on a real cell is a Protocol from the real code (CellWiring types each
+    slot with one). Every Protocol robot_controllers, robot_bt, robot_skills and robot_msgs
+    define, given as `needs=` against a twin that has nothing: the names the line says the twin
+    lacks are exactly typing's own `__protocol_attrs__`."""
+    blank = tmp_path / "blank"
+    package = blank / "src" / "blank_part"
+    package.mkdir(parents=True)
+    (blank / "tests").mkdir()
+    (package / "__init__.py").write_text("", encoding="utf-8")
+    (package / "reference.py").write_text("class Reference:\n    pass\n", encoding="utf-8")
+    (package / "twin.py").write_text("class Blank:\n    pass\n", encoding="utf-8")
+    (blank / "tests" / "test_parity.py").write_text(
+        "def test_parity():\n    pass  # Reference and Blank\n", encoding="utf-8"
+    )
+    (blank / "robot-sdk.toml").write_text(
+        '[[implementations]]\npython = "blank_part.reference:Reference"\n'
+        'cpp = "blank_part.twin:Blank"\nparity = "tests/test_parity.py"\n', encoding="utf-8",
+    )
+    packages = {"robot_controllers": ROBOT_CONTROLLERS, "robot_bt": ROBOT_BT,
+                "robot_skills": ROBOT_SKILLS}
+    paths = [blank / "src"] + [
+        checkout.resolve() / "src" for checkout in packages.values() if (checkout / "src").is_dir()
+    ]
+    if len(paths) == 1:
+        pytest.skip("no robot-sdk source checkouts beside this repository")
+    facts = run_probe(PROTOCOL_PROBE, paths=paths, cwd=tmp_path, argv=[*packages, "robot_msgs"])
+    assert facts["wrong"] == {}
+    assert len(facts["checked"]) >= 10, facts["checked"]
+    if (ROBOT_SKILLS / "src").is_dir():
+        assert "robot_skills.pick_loop.bt_parts:Jtc" in facts["checked"]
+
+
+CALLABLES_PROBE = '''
+import importlib, inspect, pkgutil, warnings
+warnings.simplefilter("ignore")
+from robot_msgs import language as L
+
+OUT["asked"], OUT["wrong"] = 0, []
+for package in sys.argv[1:]:
+    try:
+        root = importlib.import_module(package)
+    except Exception:
+        continue
+    modules = [root]
+    for found in pkgutil.walk_packages(root.__path__, package + "."):
+        if found.name.rpartition(".")[2] == "__main__":
+            continue
+        try:
+            modules.append(importlib.import_module(found.name))
+        except BaseException:
+            pass  # an optional dependency this interpreter does not have
+    for module in modules:
+        for value in list(vars(module).values()):
+            if getattr(value, "__module__", None) != module.__name__:
+                continue
+            if not (isinstance(value, type) or inspect.isfunction(value)):
+                continue
+            key = f"{value.__module__}:{value.__qualname__}"
+            OUT["asked"] += 1
+            try:
+                line = L.Language("cpp")
+                choice = line.choose("part", value)
+                if choice.language == "python" and not (choice.why and choice.load() is value):
+                    OUT["wrong"].append([key, "ran python without a why or its own object"])
+                if line.report().splitlines()[0] != (
+                        f"language: asked cpp; {int(choice.language == 'cpp')} of 1 parts ran C++"):
+                    OUT["wrong"].append([key, line.report().splitlines()[0]])
+                found = L.find(key)
+                if not (found is None or isinstance(found, dict)):
+                    OUT["wrong"].append([key, f"find answered {found!r}"])
+            except Exception as error:
+                OUT["wrong"].append([key, f"{type(error).__name__}: {error}"])
+'''
+
+
+def test_r2_every_real_class_and_function_gets_an_answer_from_the_line(tmp_path):
+    """HELD. Asked cpp, every class and module-level function that robot_controllers, robot_bt
+    and robot_skills define (about 1500 of them, none with a C++ twin declared today) gets an
+    answer from choose() and from find(): nothing raises, Python runs with a why, and load()
+    hands back the very object."""
+    packages = {"robot_controllers": ROBOT_CONTROLLERS, "robot_bt": ROBOT_BT,
+                "robot_skills": ROBOT_SKILLS}
+    present = {name: path.resolve() / "src" for name, path in packages.items()
+               if (path / "robot-sdk.toml").is_file()}
+    if not present:
+        pytest.skip("no robot-sdk source checkouts beside this repository")
+    facts = run_probe(CALLABLES_PROBE, paths=present.values(), cwd=tmp_path, argv=list(present))
+    assert facts["wrong"] == [], facts["wrong"][:10]
+    assert facts["asked"] >= 100 * len(present)
+
+
+SAME_ANSWERS_PROBE = '''
+from robot_msgs import language as L
+from robot_bt.cpp_controller import tree_controller
+from robot_controllers.controllers.joint_trajectory import JointTrajectoryController
+OUT["version"] = list(sys.version_info[:2])
+attempt("jtc", lambda: record(L.Language("cpp").choose("jtc", JointTrajectoryController)))
+attempt("jtc_tick_only", lambda: record(
+    L.Language("cpp").choose("jtc", JointTrajectoryController, needs=("tick",))))
+attempt("jtc_find", lambda: L.find(sys.argv[1]))
+attempt("jtc_problems", lambda: L.problems("robot_controllers"))
+attempt("tree", lambda: record(L.Language("cpp").choose("tree", tree_controller)))
+attempt("tree_rows", lambda: (lambda line: (line.choose("tree", tree_controller), line.rows())[1])(
+    L.Language("cpp")))
+attempt("tree_find", lambda: L.find(sys.argv[2]))
+'''
+
+
+def test_r2_the_real_stacks_interpreter_gives_the_answers_this_one_gives(tmp_path):
+    """HELD. The stack runs on the interpreter in robot_skills' environment (Python 3.14 today);
+    this file runs on robot_msgs' (3.12). The same staged checkouts, asked the same questions
+    by both: the same answers, word for word (ast, tomllib, glob and the import system are the
+    interpreter's own)."""
+    stack = ROBOT_SKILLS / ".venv" / "bin" / "python"
+    if not stack.is_file():
+        pytest.skip(f"{ROBOT_SKILLS} has no .venv on this machine")
+    port = ROBOT_CONTROLLERS_PORT if (ROBOT_CONTROLLERS_PORT / "robot-sdk.toml").is_file() \
+        else ROBOT_CONTROLLERS
+    controllers = stage(tmp_path / "controllers", real(port), JTC_ROW_THAT_RESOLVES)
+    trees = stage(tmp_path / "bt", real(ROBOT_BT), TREE_ROW)
+    answers = [
+        run_probe(SAME_ANSWERS_PROBE, paths=[controllers / "src", trees / "src"], cwd=tmp_path,
+                  argv=[JTC, TREE], python=str(python))
+        for python in (sys.executable, stack)
+    ]
+    versions = [tuple(answer.pop("version")) for answer in answers]
+    if versions[0] == versions[1]:
+        pytest.skip(f"both interpreters are Python {versions[0]}")
+    assert not [key for key, value in answers[0].items() if raised(value)], answers[0]
+    assert answers[0] == answers[1]
