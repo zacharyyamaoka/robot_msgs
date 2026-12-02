@@ -27,8 +27,19 @@ A part's C++ twin is declared by its own package, in an ``[[implementations]]`` 
 Asked "cpp", the C++ side counts only when, in this order: the row exists, it names cpp or
 cpp_arguments, a parity test names both sides, the twin has the reference's outside (read from
 source) and cpp_available says it can run. The first check that fails is the part's ``why``.
+A parity test names a side in its code or inside a string, never in a comment. A robot-sdk.toml
+that cannot be read raises ValueError naming the file, whichever word the line says.
 
 Standard library only: the whole resolver runs without numpy and without the rest of robot_msgs.
+
+Known limits (written down, not fixed here):
+
+- Two rows for one part where one is a re-export renamed with ``as`` (``from .reference import
+  Mover as Arm`` and rows for both ``pkg.reference:Mover`` and ``pkg:Arm``) are not refused:
+  rows are matched to one part only when they keep the same short name.
+- A twin bound differently in the branches of an ``if`` / ``else`` (``if HAVE_LIBRARY: class
+  MoverCpp ... else: MoverCpp = Mover``) is imported to see which one runs, but its outside is
+  checked against the class read from source.
 """
 
 from __future__ import annotations
@@ -46,13 +57,26 @@ import hashlib
 import importlib
 import importlib.machinery
 import importlib.util
+import io
+import itertools
 import os
 import re
 import sys
+import tokenize
 import tomllib
 import types
 from collections.abc import Mapping
 from pathlib import Path
+
+try:
+    # WHY the C tokenizer itself: tokenize.tokenize (3.12+) is detect_encoding plus this
+    # iterator, plus one Python object per token; skipping that object halves the time, and
+    # the parity files of a real checkout (300 kB for the JTC port) are read at every start-up.
+    from _tokenize import TokenizerIter as _C_TOKENIZER
+except ImportError:  # another Python: tokenize.tokenize, the same tokens, slower
+    _C_TOKENIZER = None
+if sys.version_info < (3, 12):  # before 3.12 the C iterator takes other arguments
+    _C_TOKENIZER = None
 
 __all__ = ["Choice", "Language", "NoImplementation", "find", "problems"]
 
@@ -88,7 +112,8 @@ class _RowPartial(functools.partial):
         clash = sorted(
             key
             for key in set(kwargs) & set(self.keywords)
-            if isinstance(self.keywords[key], str) or not _same_value(kwargs[key], self.keywords[key])
+            if isinstance(self.keywords[key], str)
+            or not _same_value(kwargs[key], self.keywords[key])
         )
         if clash:
             raise TypeError(
@@ -295,7 +320,8 @@ class Language:
         kwargs = dict(kwargs or {})
         asked, key = self._asked(slot)
         if isinstance(python, str) and _is_library(python):
-            return self._record(slot, _native_choice(slot, asked, python, self._strict), {}, key, "")
+            native = _native_choice(slot, asked, python, self._strict)
+            return self._record(slot, native, {}, key, "")
         target, reference = _reference(python)
         with _reading():
             declared = _declared_twin(target, reference)
@@ -595,7 +621,12 @@ def _declared_twin(target: str, kind=None):
     of a row in its own package's robot-sdk.toml; else None. Reads, never imports."""
     module = target.partition(":")[0]
     top = module.partition(".")[0]
-    if not module or ":" not in target or top in ("builtins", _SCRIPT) or top in sys.stdlib_module_names:
+    if (
+        not module
+        or ":" not in target
+        or top in ("builtins", _SCRIPT)
+        or top in sys.stdlib_module_names
+    ):
         return None
     manifest, _ = _manifest_for(module)
     if manifest is None:
@@ -742,13 +773,42 @@ def _find_spec(module: str):
         except (ImportError, ValueError):
             return None
     outer = _spec(parent)
-    locations = getattr(outer, "submodule_search_locations", None) if outer else None
+    locations = _locations(outer)
     if not locations:
         return None
     try:
-        return importlib.machinery.PathFinder.find_spec(module, list(locations))
+        return importlib.machinery.PathFinder.find_spec(module, locations)
     except (ImportError, ValueError):
         return None
+    except KeyError:
+        # WHY (contract 9.10): a namespace sub-package (a folder with no __init__.py) makes
+        # importlib look its parent up in sys.modules, and reading never imports the parent
+        # (the reported KeyError: 'kpi'). Its folders are found by hand instead.
+        last = module.rpartition(".")[2]
+        folders = [
+            os.path.join(location, last)
+            for location in locations
+            if os.path.isdir(os.path.join(location, last))
+        ]
+        if not folders:
+            return None
+        spec = importlib.machinery.ModuleSpec(module, None, is_package=True)
+        spec.submodule_search_locations = folders
+        return spec
+
+
+def _locations(spec) -> list[str]:
+    """The folders a package's submodules are searched in; [] for a module or no spec."""
+    found = getattr(spec, "submodule_search_locations", None) if spec else None
+    if not found:
+        return []
+    try:
+        return list(found)
+    except KeyError:
+        # WHY (contract 9.10): a namespace package's folder list recomputes itself from its
+        # parent's __path__ in sys.modules, and reading never imports the parent
+        # (KeyError: 'kpi'). The folders it was found in are the ones to search.
+        return list(getattr(found, "_path", []))
 
 
 # --------------------------------------------------------------------------------------------
@@ -766,8 +826,9 @@ def _package_folder(package: str) -> Path | None:
         return None
     if spec is None:
         return None
-    if spec.submodule_search_locations:
-        return Path(next(iter(spec.submodule_search_locations)))
+    locations = _locations(spec)
+    if locations:
+        return Path(locations[0])
     if spec.origin and os.path.isfile(spec.origin):
         return Path(spec.origin).parent
     return None
@@ -787,7 +848,12 @@ def _find_manifest(top: str) -> tuple[Path | None, str]:
         )
     folder = _package_folder(top)
     if folder is None:
-        return None, f"the package {top} cannot be found, so no {_MANIFEST} is read for it"
+        # WHY "no C++ implementation declared" first (contract 9.10): a part the reader cannot
+        # locate is no row, the same answer as a package that declares nothing.
+        return None, (
+            f"no C++ implementation declared: the package {top} cannot be found, so no "
+            f"{_MANIFEST} is read for it"
+        )
     for candidate in [folder, *folder.parents][: _PARENTS_LOOKED_AT + 1]:
         if (candidate / _MANIFEST).is_file():
             return candidate / _MANIFEST, ""
@@ -803,8 +869,17 @@ def _rows_in(manifest: Path) -> dict[str, dict]:
 
 
 def _read_rows(manifest: Path) -> dict[str, dict]:
-    with manifest.open("rb") as file:
-        data = tomllib.load(file)
+    try:
+        with manifest.open("rb") as file:
+            data = tomllib.load(file)
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
+        # WHY raised under either word (contract 9.9): a malformed robot-sdk.toml is a
+        # packaging bug the SDK linter reports; the line does not guess around it, also not
+        # where it would have run Python anyway.
+        raise ValueError(
+            f"{manifest.as_posix()} cannot be read as TOML ({error}); fix the file: the line "
+            "reads every part's rows from it"
+        ) from error
     rows = data.get("implementations", [])
     if not isinstance(rows, list):
         raise ValueError(f"{manifest.as_posix()}: implementations is an array of tables")
@@ -1049,17 +1124,35 @@ def _parity(pattern, manifest: Path, sides: list[str], python: str):
             notes.append(f"{base} is not a test module (test_*.py or *_test.py)")
             continue
         data = Path(path).read_bytes()
-        text = data.decode("utf-8", errors="replace")
         name = os.path.relpath(path, root)
-        # WHY strings and comments are blanked first: a `def test_` line inside a docstring or
-        # a comment is no test function. A lexer pass in re, not ast.parse: parsing every
-        # parity file cost most of the start-up budget on the real checkouts.
-        if not _TEST_FUNCTION.search(_STRINGS_AND_COMMENTS.sub(_keep_lines, text)):
+        # WHY a plain byte search first: a side whose letters are nowhere in the file, comments
+        # included, is named by no token either, and tokenizing is the costliest step of a
+        # start-up on the real checkouts. Only a file that could count is tokenized.
+        absent = [
+            side
+            for side in sides
+            if not all(part.encode() in data for part in side.split("."))
+        ]
+        if absent:
+            if not _TEST_FUNCTION.search(data.decode("utf-8", errors="replace")):
+                notes.append(f"{base} has no def test_")
+            else:
+                notes.append(f"{base} does not name {', '.join(absent)}")
+            continue
+        code = _Code.read(data)
+        if code is None:
+            # WHY (contract 9.1): a file Python cannot read is no test a runner collects,
+            # whatever words it holds.
+            notes.append(f"{base} is not readable Python")
+            continue
+        if not code.has_test:
             notes.append(f"{base} has no def test_")
             continue
-        # Names are read in the whole text, comments too: committed tests name a side in a
-        # comment beside a test that holds it (the contract asks for the words, not the code).
-        unnamed = [side for side in sides if not _names_side(text, side, sides)]
+        # WHY comments never count (contract 9.1): a commented-out comparison ("# TODO compare
+        # MoverCpp") is the likeliest accidental pass, and the record must never say C++ ran on
+        # a part with no test that touches both sides. A NAME token names a side, and so does
+        # a whole word inside a string (a recorder handed "module:attribute", a docstring).
+        unnamed = [side for side in sides if not code.names_side(side, sides)]
         if unnamed:
             notes.append(f"{base} does not name {', '.join(unnamed)}")
             continue
@@ -1075,19 +1168,71 @@ def _parity(pattern, manifest: Path, sides: list[str], python: str):
 
 _TEST_FUNCTION = re.compile(r"^[ \t]*(?:async[ \t]+)?def[ \t]+test_", re.MULTILINE)
 _TEST_MODULE = re.compile(r"test_[^/\\]*\.py|[^/\\]*_test\.py")  # what pytest collects
-# A comment, or a string literal (triple-quoted first), as Python's tokenizer reads them left
-# to right: a quote inside a comment and a hash inside a string are both swallowed whole. A
-# backslash escapes the next character, a newline too (an escaped quote does not end a
-# string; a backslash-newline continues a one-line string), in raw strings as well.
-_STRINGS_AND_COMMENTS = re.compile(
-    r"#[^\n]*"
-    r'|[rRbBuUfF]{0,2}(?:"""(?:\\[\s\S]|[^\\])*?"""' r"|'''(?:\\[\s\S]|[^\\])*?'''"
-    r'|"(?:\\[\s\S]|[^"\\\n])*"' r"|'(?:\\[\s\S]|[^'\\\n])*')"
+# Tokens that carry no words of the code: layout, and comments (contract 9.1).
+_SKIPPED_TOKENS = frozenset(
+    {
+        tokenize.COMMENT, tokenize.NL, tokenize.NEWLINE, tokenize.INDENT, tokenize.DEDENT,
+        tokenize.ENCODING, tokenize.ENDMARKER,
+    }
 )
 
 
-def _keep_lines(match: re.Match) -> str:
-    return "\n" * match.group().count("\n")
+def _tokens(data: bytes) -> list[tuple]:
+    """Every token of a file as tokenize.tokenize reads it: (type, text, start, end, line)."""
+    readline = io.BytesIO(data).readline
+    if _C_TOKENIZER is None:
+        return list(tokenize.tokenize(readline))
+    # The steps of tokenize.tokenize (3.12), without its per-token wrapper object.
+    encoding, consumed = tokenize.detect_encoding(readline)
+    if encoding == "utf-8-sig":
+        encoding = "utf-8"  # the byte order mark is already stripped
+    lines = itertools.chain(consumed, iter(readline, b""))
+    return list(_C_TOKENIZER(lines.__next__, encoding=encoding, extra_tokens=True))
+
+
+# The text of a string; from 3.12 an f-string's text is FSTRING_MIDDLE tokens.
+_STRING_TOKENS = frozenset(
+    {tokenize.STRING, getattr(tokenize, "FSTRING_MIDDLE", tokenize.STRING)}
+)
+
+
+class _Code:
+    """A parity file as Python's own tokenizer reads it, every comment left out."""
+
+    def __init__(self, tokens: list[tuple]):
+        self._tokens = tokens
+        names = [token[1] for token in tokens if token[0] == tokenize.NAME]
+        self.names = set(names)
+        # After `def` the next NAME token is always the function's name.
+        self.has_test = any(
+            word == "def" and following.startswith("test_")
+            for word, following in zip(names, names[1:])
+        )
+        self.strings = "\n".join(token[1] for token in tokens if token[0] in _STRING_TOKENS)
+
+    @classmethod
+    def read(cls, data: bytes) -> _Code | None:
+        """None when the tokenizer cannot read the file."""
+        try:
+            tokens = [token for token in _tokens(data) if token[0] not in _SKIPPED_TOKENS]
+        except (tokenize.TokenError, SyntaxError, UnicodeDecodeError, LookupError):
+            return None
+        return cls(tokens)
+
+    @functools.cached_property
+    def text(self) -> str:
+        """Every token left, one space between them (pkg.jtc reads back as pkg . jtc)."""
+        return " ".join([token[1] for token in self._tokens])
+
+    def names_side(self, side: str, sides: list[str]) -> bool:
+        """A NAME token that is `side`, or `side` as a whole word inside a string."""
+        if "." in side or any("." in other and side in other for other in sides if other != side):
+            # A module side spans several tokens, and a word inside a longer module side
+            # (pkg.jtc inside pkg.jtc.cpp) must not count: read the whole token text.
+            return _names_side(self.text, side, sides)
+        # WHY the same answer as the whole token text, faster: a NAME token is one whole word,
+        # and only a string can hold a side inside other words.
+        return side in self.names or _names_side(self.strings, side, sides)
 
 
 def _names_side(code: str, side: str, sides: list[str]) -> bool:
@@ -1100,7 +1245,10 @@ def _names_side(code: str, side: str, sides: list[str]) -> bool:
 
 
 def _whole_word(word: str) -> str:
-    return rf"(?<![A-Za-z0-9_]){re.escape(word)}(?![A-Za-z0-9_])"
+    # WHY spaces around a dot are allowed: a module side (pkg.jtc) is three tokens in code,
+    # and the tokens are read back joined by spaces (pkg . jtc).
+    spelled = re.escape(word).replace(r"\.", r"\s*\.\s*")
+    return rf"(?<![A-Za-z0-9_]){spelled}(?![A-Za-z0-9_])"
 
 
 # --------------------------------------------------------------------------------------------
@@ -1198,7 +1346,8 @@ def _scan(statements, info: _Module, package: str, *, override: bool) -> None:
                 if alias.name == "*":
                     info.stars.append(source)
                 else:
-                    bind(alias.asname or alias.name, ("import", f"{source}.{alias.name}"), first_wins)
+                    origin = ("import", f"{source}.{alias.name}")
+                    bind(alias.asname or alias.name, origin, first_wins)
         elif isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
             targets = node.targets if isinstance(node, ast.Assign) else [node.target]
             value = node.value
@@ -1486,7 +1635,11 @@ def _strings(expr: ast.expr) -> set[str]:
     if isinstance(expr, ast.Constant) and isinstance(expr.value, str):
         return {expr.value}
     if isinstance(expr, (ast.Tuple, ast.List, ast.Set)):
-        return {e.value for e in expr.elts if isinstance(e, ast.Constant) and isinstance(e.value, str)}
+        return {
+            element.value
+            for element in expr.elts
+            if isinstance(element, ast.Constant) and isinstance(element.value, str)
+        }
     return set()
 
 
