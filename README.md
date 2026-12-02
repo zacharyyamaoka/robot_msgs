@@ -214,6 +214,30 @@ script("""
 """, joints=Arm)
 ```
 
+## Python or C++ per part: `Language.of(LANGUAGE)`
+
+```python
+from robot_msgs.language import Language
+
+LANGUAGE = "python"                                  # THE LINE. Whole stack in C++: "cpp"
+# LANGUAGE = {"*": "cpp", "planner": "python"}       # one more entry per part (dotted keys: node paths)
+# LANGUAGE = Language("cpp", strict=True)            # refuse to start if a part cannot run C++
+
+language = Language.of(LANGUAGE)
+jtc = language.build("jtc", JointTrajectoryController, start_trajectory, config)
+plan = language.choose("planner", plan_function).load()
+print(language.report(wiring))                       # language: asked cpp; 3 of 7 parts ran C++ ...
+(out / "languages.json").write_text(json.dumps(language.rows(wiring), indent=1))
+```
+
+A package declares a part's C++ twin in its own `robot-sdk.toml` (`[[implementations]]`: `python`,
+then `cpp` or `cpp_arguments`, `parity`, optionally `cpp_available`). Asked "cpp", the twin runs
+only when the row exists, a parity test names both sides, the twin has the reference's public names
+(read from source) and `cpp_available` says it can run; otherwise the Python reference runs and the
+row says why (`strict=True` refuses instead). `robot_msgs.language.problems("my_pkg")` lists every
+row that does not count; like_keras finds rows through the `like_keras.implementations` entry point.
+Standard library only.
+
 ## Packages
 
 | Import | Types |
@@ -232,6 +256,7 @@ script("""
 | `robot_msgs.fiducial` | ArUco / AprilTag / ChArUco: `FiducialDetection` (id, dictionary, 4 corner px) `FiducialPose` (`T_camera_marker` + the other IPPE solution) `FiducialArray` · `FiducialMount` (a marker on a link, board or world) `FiducialMap` `FiducialBoard` (grid / ChArUco → its mounts, OpenCV geometry) · `FiducialTrack` `FiducialTrackArray` (filtered pose, observed or predicted) |
 | `robot_msgs.trajectory` | `Trajectory` `JointTrajectory` `PoseTrajectory` (+ points) `JointLimits` (physical / software `position_kind`) `JointLimitViolation` `joint_limit_violations` `concatenate` `TimeRepair` · `ConditionalJointTrajectory` (+ `TrajectoryTrigger` `TrajectoryBranch` `SignalCondition`: triggers and branches as data on a plain JointTrajectory; `flatten()` → plain) · recorded streams: `ServoStateTrajectory` `ServoCommandTrajectory` `ImuTrajectory` `WrenchTrajectory` `ImageTrajectory` |
 | `robot_msgs.compare` | `compare` → `Comparison` (`ErrorStats` per metric) for every stream, single message and point cloud · `check` `aggregate` `goal` `relative_error` `frechet` `estimate_time_offset` · datasets: `Recording` `Run` `Dataset` → `compare_dataset` → `DatasetComparison` |
+| `robot_msgs.language` | the language line: `Language` (`of` `choose` `build` `rows` `report`) `Choice` `NoImplementation` · `problems(package)` · `find(python)` (the like_keras entry point); standard library only |
 | `robot_msgs.viz` `[viz]` | `plot(msg)` for every type, `animate(*trajectories, path=...)` |
 | `robot_msgs.ros` `[ros]` | `to_ros` / `from_ros` (ROS 2 Jazzy via rosbags), `write_bag` / `read_bag` (mcap) |
 
