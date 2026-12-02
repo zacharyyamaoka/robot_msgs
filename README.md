@@ -236,7 +236,7 @@ only when the row exists, a parity test names both sides, the twin has the refer
 (read from source) and `cpp_available` says it can run; otherwise the Python reference runs and the
 row says why (`strict=True` refuses instead). `robot_msgs.language.problems("my_pkg")` lists every
 row that does not count; like_keras finds rows through the `like_keras.implementations` entry point.
-Standard library only.
+Standard library only. Switching a stack, step by step: [docs/language.md](docs/language.md).
 
 ## Packages
 
