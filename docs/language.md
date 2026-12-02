@@ -1,16 +1,32 @@
 # The language line: Python or C++, one line
 
 One value decides, for every part of a robot stack, whether its Python code or its C++ code
-runs. A **part** is one thing a cell builds at start-up: a controller, a planner, the behaviour
-tree, one like_keras node. Its Python code is the **reference**; its C++ code, when it has one,
-is its **twin**. Switching the stack is changing one line:
+runs. A **cell** is the program for one robot work station (its robot, its sim or hardware, and
+what drives them); a **part** is one thing a cell builds at start-up: a controller, a planner,
+the behaviour tree, one like_keras node (like_keras is the stack's library for wiring components
+into a running system, section 4). A part's Python code is its **reference**; its C++ code, when
+it has one, is its **twin**. Switching the stack is changing one line:
 
 ```python
 LANGUAGE = "python"                                  # THE LINE. Whole stack in C++: "cpp"
 # LANGUAGE = {"*": "cpp", "planner": "python"}       # everything in C++ except the planner
 # LANGUAGE = Language("cpp", planner="python")       # the same thing as an object
-# LANGUAGE = Language("cpp", strict=True)            # refuse to start if a part cannot run C++
+# LANGUAGE = Language("cpp", strict=True)            # strict: refuse to start if a part lacks C++
 ```
+
+With the line set to `"cpp"`, a pick loop run on 2026-12-02 (a UR5e arm with a Robotiq gripper,
+kinematic sim) printed this first:
+
+```text
+language: asked cpp; 1 of 1 parts ran C++
+  jtc  asked cpp     ran cpp     robot_controllers.controllers.branching_jtc_cpp:BranchingJointTrajectoryControllerCpp  (C++ counts: robot_controllers.controllers.branching_jtc_cpp:BranchingJointTrajectoryControllerCpp is declared in .../robot_controllers_wt_cpp_jtc/robot-sdk.toml and held equal by test_cpp_parity_branching.py)
+```
+
+It shows the joint trajectory controller (the part named `jtc`) ran in C++, and its 25,782
+controller calls in that run matched the Python run's to the last bit
+(`/archive/datasets/pick_bt/cpp_switch/proof/PROOF.md`). `test_cpp_parity_branching.py` is the
+controller's **parity test**: a test in its own package that gives both sides the same inputs
+and checks they give the same outputs.
 
 ## 1. The line, and what it prints
 
@@ -63,12 +79,14 @@ print(language.report(wiring))                     # every field of the table ge
 Given the table, the report also lists every field that was built without the line ("bound
 directly on the table") and says what that field really holds. `rows()` is the same record as
 JSON: `part`, `asked`, `ran`, `target` (what was loaded), `why`, `parity` (the one test file
-that made C++ count) and its `parity_sha256`, and `as_asked`. Write it to its own file beside the run's other results.
+that made C++ count) and its `parity_sha256`, and `as_asked`. Write it to its own file beside
+the run's other results.
 
 Keys on the line: `"*"` is every part; a part's own name (the first argument of `build` or
-`choose`) overrides it. A key with dots is a like_keras node path, and the nearest enclosing
-path wins (`"arm"` covers `"arm.io"`). A key that names no part is refused when the record is
-made, so a typo (`jct=`) cannot silently leave a part on the wrong side.
+`choose`) overrides it. A key with dots is a like_keras **node path**: a node's name inside the
+boxes that hold it, outermost first (`"arm.io"` is the `io` node inside `arm`). The nearest
+enclosing path wins (`"arm"` covers `"arm.io"`). A key that names no part is refused when the
+record is made, so a typo (`jct=`) cannot silently leave a part on the wrong side.
 
 ## 2. The row a package adds
 
@@ -94,10 +112,12 @@ parity        = "tests/test_cpp_*.py"
 ```
 
 - `python` (required): `"module:name"` of the reference. One row per part.
-- `cpp` or `cpp_arguments`, exactly one. `cpp` is something Python can load with the same
-  outside as the reference (for example a class that calls the C++ library through ctypes).
+- `cpp` or `cpp_arguments`, exactly one. `cpp` is something Python can load that has **the same
+  outside** as the reference: the same public names (methods, attributes, a function's
+  parameters), so a caller cannot tell which side it got. Usually a Python class that calls the
+  C++ library through ctypes (Python's standard module for calling a compiled C library).
 - `parity` (required): a path or pattern, relative to the folder holding `robot-sdk.toml`, of the
-  tests that hold the two sides equal.
+  parity tests that hold the two sides equal.
 - `cpp_available` (optional): `"module:function"`, called with the part's build arguments; it
   returns `""` when C++ can run here, else one sentence saying why not (library not built, no
   compiler, ...).
@@ -211,25 +231,43 @@ was asked. Use strict for a run whose numbers only mean something in C++ (a spee
 
 Also worth knowing:
 
-- The choice is made once, before the first tick. Nothing switches side during a run.
 - A twin that was chosen and then fails, fails. The line never falls back on an error.
 - A `robot-sdk.toml` that cannot be read as TOML is an error naming the file, whichever word the
   line says.
-- Rows are read from source checkouts only; a part installed from a wheel runs Python, with that
-  reason.
+- Rows are read from source checkouts only. A part installed from a wheel (a built package that
+  pip installs, with no `robot-sdk.toml` beside it) runs Python, with that reason.
 
 ## 4. like_keras: `language=`
 
-A like_keras `Deployment` takes the same value, keyed by node path:
+A like_keras `Deployment` (one cell wired up to run) takes the same value, keyed by node path:
 
 ```python
-dep = lk.Deployment(cell, backend=dora, bind=SIM, language="cpp")
-dep = lk.Deployment(cell, backend=dora, bind=SIM, language={"*": "cpp", "arm.io": "python"}, strict=True)
+dep = lk.Deployment(cell, transport="dora", bind=SIM, language="cpp")
+dep = lk.Deployment(cell, transport="dora", bind=SIM,
+                    language={"*": "cpp", "arm.io": "python"}, strict=True)
 ```
 
+`transport="dora"` says the dora dataflow runtime carries messages between processes. `bind=`
+names, by hand, what runs in place of some nodes; here `SIM` stands for such a mapping, for
+example the hardware nodes bound to simulated ones (`{Arm: TwinArm()}`).
+
 like_keras does not import robot_msgs for this. It finds the rows through the
-`like_keras.implementations` entry point, which robot_msgs registers as
+`like_keras.implementations` entry point (a name a package registers in its `pyproject.toml` so
+another package can find its code without importing it), which robot_msgs registers as
 `robot_msgs.language:find`. A node bound with `bind=` keeps what `bind` gave it; for every other
 node the row's twin replaces the declared Python node when its ports fit. Mixed and strict mean
 the same as above, and `describe()` shows each node's `asked`, `why` and `bound_by:
-"language=cpp"`. (In like_keras this is contract amendment A63.)
+"language=cpp"`. In like_keras this is contract amendment A66:
+`lk.Deployment(cell, transport="dora", bind=SIM, language="cpp")` switches a whole cell.
+
+## 5. What it does not do
+
+- No environment variable or global default. The line is a value in your script, handed to
+  `Language.of` (or to `Deployment`) by you.
+- Nothing switches below a part's top-level function or class. A part runs one side whole.
+- Nothing switches during a run. The choice is made once, before the first tick.
+- The line does not run parity tests at start-up; it checks one is there.
+- The `tree` row is temporary. While robot_bt ships two tree engines (one in Python, one stock
+  BehaviorTree.CPP), the `tree` part is switched by its row (section 2). Once the Python engine
+  is retired that row goes, and the line switches the tree's leaves instead (each leaf's Python
+  file or its C++ twin, under the one stock engine). Nothing in this module changes for that.
