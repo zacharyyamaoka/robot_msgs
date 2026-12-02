@@ -36,6 +36,7 @@ import os
 import re
 import subprocess
 import sys
+import tokenize
 import tomllib
 from pathlib import Path
 
@@ -167,18 +168,61 @@ def raised(answer) -> str:
     return ""
 
 
+# The tokens whose text can name a side (contract 9.1); from 3.12 an f-string's text is
+# FSTRING_MIDDLE tokens.
+STRING_TOKENS = {tokenize.STRING, getattr(tokenize, "FSTRING_MIDDLE", tokenize.STRING)}
+
+
+def names_every_word_in_code(path: Path, words) -> bool:
+    """True when `path` holds a `def test_...` and names every word as a NAME token or as a
+    whole word inside a string, as Python's own tokenizer reads it; comments never count and a
+    file tokenize cannot read never counts (contract 9.1)."""
+    try:
+        with path.open("rb") as file:
+            tokens = list(tokenize.tokenize(file.readline))
+    except (tokenize.TokenError, SyntaxError, UnicodeDecodeError, LookupError):
+        return False
+    names = [token.string for token in tokens if token.type == tokenize.NAME]
+    strings = "\n".join(token.string for token in tokens if token.type in STRING_TOKENS)
+    has_test = any(
+        word == "def" and following.startswith("test_")
+        for word, following in zip(names, names[1:])
+    )
+    return has_test and all(
+        word in names
+        or re.search(rf"(?<![A-Za-z0-9_]){re.escape(word)}(?![A-Za-z0-9_])", strings)
+        for word in words
+    )
+
+
 def parity_oracle(checkout: Path, pattern: str, words) -> dict[str, str]:
-    """The files matching `pattern` that hold a test function and every word, with their sha256:
-    the contract's check 3 written a second time, with nothing shared with the module."""
+    """Every file matching `pattern` that COULD make C++ count (a test module holding a test
+    function that names every word in code), with its sha256: the contract's check 3 written a
+    second time, with nothing shared with the module."""
     good = {}
     for path in sorted(checkout.glob(pattern)):
-        text = path.read_text(encoding="utf-8")
-        if not re.search(r"^\s*(async\s+)?def\s+test_", text, re.MULTILINE):
-            continue
-        if all(re.search(rf"\b{re.escape(word)}\b", text) for word in words):
+        is_test_module = path.name.startswith("test_") or path.name.endswith("_test.py")
+        if path.is_file() and is_test_module and names_every_word_in_code(path, words):
             name = path.relative_to(checkout).as_posix()
             good[name] = hashlib.sha256(path.read_bytes()).hexdigest()
     return good
+
+
+def assert_records_the_smallest_file_that_counts(
+    checkout: Path, oracle: dict[str, str], parity: list[str], sums: dict[str, str]
+) -> None:
+    """Ruling 14: the gate stops at the first file that counts, trying the smallest first, so
+    the record names exactly ONE file of the oracle, one of the smallest, with its own digest.
+    WHY amended (2026-12-02): this used to pin every matching file; one file proves the claim
+    "a test that names both sides exists", and start-up must stay cheap."""
+    assert oracle, "the real checkout holds a parity test naming both sides"
+    assert len(parity) == 1, f"ruling 14: the record names one parity file, not {parity}"
+    sizes = {name: (checkout / name).stat().st_size for name in oracle}
+    smallest = {name for name, size in sizes.items() if size == min(sizes.values())}
+    assert parity[0] in smallest, (
+        f"ruling 14: {parity[0]} is not the smallest file that counts ({sorted(smallest)})"
+    )
+    assert sums == {parity[0]: oracle[parity[0]]}
 
 
 # --------------------------------------------------------------------------------------------
@@ -371,8 +415,9 @@ def test_the_jtc_record_says_what_ran_and_carries_the_real_parity_files(jtc_fact
             Path(facts["checkout"]), "tests/test_cpp_parity*.py",
             ["JointTrajectoryController", "JointTrajectoryControllerCpp"],
         )
-        assert oracle, "the real checkout holds a parity test naming both sides"
-        assert row["parity"] == sorted(oracle) and row["parity_sha256"] == oracle
+        assert_records_the_smallest_file_that_counts(
+            Path(facts["checkout"]), oracle, row["parity"], row["parity_sha256"]
+        )
     else:
         assert row["parity"] == [] and row["parity_sha256"] == {}
 
@@ -596,12 +641,15 @@ def test_the_tree_controller_row_counts_exactly_when_robot_bt_says_cpp_can_run(t
     )
     assert oracle, "robot_bt holds a conformance test naming tree_controller and cpp"
     (row,) = facts["rows"]
-    assert choice["parity"] == sorted(oracle) and row["parity_sha256"] == oracle
+    assert_records_the_smallest_file_that_counts(
+        Path(facts["checkout"]), oracle, row["parity"], row["parity_sha256"]
+    )
+    assert choice["parity"] == row["parity"]
     assert row["arguments"] == TREE_ARGUMENTS and row["as_asked"] is True
     assert facts["report"].splitlines()[0] == "language: asked cpp; 1 of 1 parts ran C++"
     found = facts["find"]
     assert (found["target"], found["arguments"]) == (TREE, TREE_ARGUMENTS)
-    assert found["parity"] == sorted(oracle) and facts["problems"] == []
+    assert found["parity"] == row["parity"] and facts["problems"] == []
 
 
 def test_the_tree_row_without_a_built_library_runs_python_and_says_how_to_build_it(tree_facts):
@@ -1029,7 +1077,12 @@ parity = "parity/test_cpp_empty.py"
     )
     (staged / "parity").mkdir()
     (staged / "parity" / "test_cpp_empty.py").write_text(
-        "def test_empty_native_steps_as_Empty():\n    ...  # names Empty and empty_native\n",
+        # WHY both sides are imported and used (contract 9.1): a comment never names a side;
+        # this file used to name Empty and empty_native in a comment only.
+        "from kpi.tasks.empty.empty import Empty\n"
+        "from lk_twins import empty_native\n\n\n"
+        "def test_empty_native_steps_as_Empty():\n"
+        "    assert Empty is not None and empty_native is not None\n",
         encoding="utf-8",
     )
     facts = run_probe(LK_PROBE, paths=[staged / "src", staged, twins], cwd=tmp_path, argv=[EMPTY])
@@ -1556,7 +1609,10 @@ def test_r2_the_branching_controller_runs_what_its_built_twins_show(branching_fa
         ["BranchingJointTrajectoryController", "BranchingJointTrajectoryControllerCpp"],
     )
     (row,) = facts["rows"]
-    assert oracle and choice["parity"] == sorted(oracle) and row["parity_sha256"] == oracle
+    assert_records_the_smallest_file_that_counts(
+        Path(facts["checkout"]), oracle, row["parity"], row["parity_sha256"]
+    )
+    assert choice["parity"] == row["parity"]
     assert (choice["target"], facts["find"]["target"]) == (BRANCHING_CPP, BRANCHING_CPP)
     assert not [line for line in facts["problems"] if "Branching" in line]
 
@@ -1845,7 +1901,13 @@ def test_r2_every_real_protocol_given_as_needs_is_read_as_typing_reads_it(tmp_pa
     (package / "reference.py").write_text("class Reference:\n    pass\n", encoding="utf-8")
     (package / "twin.py").write_text("class Blank:\n    pass\n", encoding="utf-8")
     (blank / "tests" / "test_parity.py").write_text(
-        "def test_parity():\n    pass  # Reference and Blank\n", encoding="utf-8"
+        # WHY both sides are imported and used (contract 9.1): a comment never names a side;
+        # this file used to name Reference and Blank in a comment only.
+        "from blank_part.reference import Reference\n"
+        "from blank_part.twin import Blank\n\n\n"
+        "def test_parity():\n"
+        "    assert Reference is not Blank\n",
+        encoding="utf-8",
     )
     (blank / "robot-sdk.toml").write_text(
         '[[implementations]]\npython = "blank_part.reference:Reference"\n'
