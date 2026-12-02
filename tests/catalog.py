@@ -105,6 +105,7 @@ from robot_msgs.manipulation import (
     CartesianLimits,
     CollisionElement,
     CollisionScene,
+    GraspExpectation,
     GraspPose,
     GraspStatus,
     IKCheckResult,
@@ -675,7 +676,11 @@ EXAMPLES = [
         confidence=0.97,
         gap_fraction=0.21,
         reason="holding (jaw held 0.210 of the span short of its target)",
+        previous_state="closing",
         header=HEADER,
+    ),
+    GraspExpectation(
+        width_fraction=0.124, lower_fraction=0.109, upper_fraction=0.149, object_id="red_cube"
     ),
     IKCheckResult(
         failure=IKFailure.JOINT_LIMITS,

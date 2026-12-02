@@ -8,8 +8,10 @@ into a `JointTrajectory`. moveit_msgs is the ROS analogue (`Grasp`, `MotionPlanR
 A robot's saved positions are `NamedPose`s ("ready", "home"): MoveIt's SRDF `<group_state>`, looked
 up by name (`find_named_pose`) so no consumer copies the numbers.
 
-Whether the hand is holding it is a `GraspStatus`: the verdict a grasp monitor publishes every
-control tick (state, held, confidence, the jaw's gap as a fraction of its span, a reason).
+Whether the hand is holding it is a `GraspStatus`: the belief a grasp monitor publishes every
+control tick (confidence = P(holding the expected item), held, state, the jaw's gap as a fraction
+of its span, a reason, the previous state for edges); `GraspExpectation` is its prior, the band
+of jaw openings the expected item may hold the claw at.
 
 Why an IK solution or a plan fails is a standard name: `IKFailure` (unreachable, linkage non-closure,
 near singularity, joint limits, self / scene collision, ...) on each `IKCheckResult`, and
@@ -37,7 +39,12 @@ from robot_msgs.manipulation.collision_scene import (
     CollisionScene,
 )
 from robot_msgs.manipulation.grasp_pose import GraspPose
-from robot_msgs.manipulation.grasp_status import GRASP_STATES, GraspStatus
+from robot_msgs.manipulation.grasp_status import (
+    GRASP_FAILURES,
+    GRASP_STATES,
+    GraspExpectation,
+    GraspStatus,
+)
 from robot_msgs.manipulation.ik_failure import IK_FAILURES, IKCheckResult, IKFailure
 from robot_msgs.manipulation.named_pose import (
     NAMED_POSES_SCHEMA,
@@ -60,6 +67,7 @@ from robot_msgs.manipulation.waypoint_action import WaypointAction
 __all__ = [
     "COMPLIANCES",
     "CONTACT_POLICIES",
+    "GRASP_FAILURES",
     "GRASP_STATES",
     "IK_FAILURES",
     "LABELS",
@@ -72,6 +80,7 @@ __all__ = [
     "CartesianLimits",
     "CollisionElement",
     "CollisionScene",
+    "GraspExpectation",
     "GraspPose",
     "GraspStatus",
     "IKCheckResult",

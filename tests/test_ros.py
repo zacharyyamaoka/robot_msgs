@@ -130,6 +130,7 @@ UNMAPPED = {
     # a grasp monitor's verdict: control_msgs/GripperCommand's result has stalled / reached_goal,
     # not a held / lost / double belief with a confidence
     "GraspStatus",
+    "GraspExpectation",
     # an IK check's verdict and a planner's: moveit_msgs/MoveItErrorCodes is one int, not in the
     # Jazzy typestore, and has no per-check record (`.moveit` gives the code a bridge would send)
     "IKCheckResult",
@@ -207,8 +208,8 @@ def test_catalog_is_split_into_mapped_and_unmapped():
     # types make 109; nine data-management types make 118; the four outer-API types (TimeRange, Region, Query,
     # Clip; PEP 0001) make 122; the four conditional-trajectory types (C6) make 126; the four belt / trigger
     # types and a second HwCommandSequence (PEP 0002) make 131; GraspStatus makes 132; IKCheckResult and
-    # PlanResult (0.16) make 134.
-    assert len(MAPPED) + 134 == len(EXAMPLES)
+    # PlanResult (0.16) make 134; GraspExpectation (0.17) makes 135.
+    assert len(MAPPED) + 135 == len(EXAMPLES)
 
 
 @pytest.mark.parametrize("msg", MAPPED, ids=lambda m: type(m).__name__)
