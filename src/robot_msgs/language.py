@@ -105,6 +105,16 @@ class _RowPartial(functools.partial):
     the call: functools.partial lets the call win, which would build the Python engine while
     the record says C++ ran (a lie), so the clash is refused instead."""
 
+    def __new__(cls, func, /, *args, **keywords):
+        made = super().__new__(cls, func, *args, **keywords)
+        # WHY an instance attribute: from Python 3.13, functools.partial(this, engine="python")
+        # FLATTENS a partial subclass that carries no attributes of its own. It takes func and
+        # keywords out of it and never calls it, so the refusal below is skipped and the Python
+        # engine is built while the record says C++ ran. An object with its own attributes is
+        # kept whole (measured on 3.11, 3.12, 3.13 and 3.14; found by CI on 3.13, 2026-12-02).
+        made.set_by_the_line = tuple(sorted(keywords))
+        return made
+
     def __call__(self, /, *args, **kwargs):
         # WHY a keyword that agrees with the row is no clash: robot_bt's Python engine takes
         # engine_clock_timeout on purpose "so one call site can switch engines"; refusing the
