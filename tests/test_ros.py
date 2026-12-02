@@ -127,6 +127,9 @@ UNMAPPED = {
     "CartesianLimits",
     "Waypoint",
     "WaypointAction",
+    # a grasp monitor's verdict: control_msgs/GripperCommand's result has stalled / reached_goal,
+    # not a held / lost / double belief with a confidence
+    "GraspStatus",
     # a robot's saved position: SRDF <group_state> is a file entry, not a message (named_poses_to_srdf)
     "NamedPose",
     # moveit_msgs/AllowedCollisionMatrix is not in the Jazzy typestore; its stock file form is the
@@ -199,8 +202,8 @@ def test_catalog_is_split_into_mapped_and_unmapped():
     # Five addressed-program types add to the 99 previously unmapped examples; five interaction
     # types make 109; nine data-management types make 118; the four outer-API types (TimeRange, Region, Query,
     # Clip; PEP 0001) make 122; the four conditional-trajectory types (C6) make 126; the four belt / trigger
-    # types and a second HwCommandSequence (PEP 0002) make 131.
-    assert len(MAPPED) + 131 == len(EXAMPLES)
+    # types and a second HwCommandSequence (PEP 0002) make 131; GraspStatus makes 132.
+    assert len(MAPPED) + 132 == len(EXAMPLES)
 
 
 @pytest.mark.parametrize("msg", MAPPED, ids=lambda m: type(m).__name__)

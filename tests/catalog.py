@@ -106,6 +106,7 @@ from robot_msgs.manipulation import (
     CollisionElement,
     CollisionScene,
     GraspPose,
+    GraspStatus,
     NamedPose,
     Waypoint,
     WaypointAction,
@@ -663,6 +664,14 @@ EXAMPLES = [
         score=0.87,
         object_id="bottle",
         header=HEADER.replace(frame_id="world"),
+    ),
+    GraspStatus(
+        state="held",
+        held=True,
+        confidence=0.97,
+        gap_fraction=0.21,
+        reason="holding (jaw held 0.210 of the span short of its target)",
+        header=HEADER,
     ),
     CartesianLimits(max_linear_velocity=0.5, max_angular_jerk=math.inf),
     AllowedCollisionMatrix.from_pairs(

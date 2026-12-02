@@ -8,6 +8,9 @@ into a `JointTrajectory`. moveit_msgs is the ROS analogue (`Grasp`, `MotionPlanR
 A robot's saved positions are `NamedPose`s ("ready", "home"): MoveIt's SRDF `<group_state>`, looked
 up by name (`find_named_pose`) so no consumer copies the numbers.
 
+Whether the hand is holding it is a `GraspStatus`: the verdict a grasp monitor publishes every
+control tick (state, held, confidence, the jaw's gap as a fraction of its span, a reason).
+
 Which body pairs a collision checker may skip is an `AllowedCollisionMatrix` (moveit_msgs'
 message plus the SRDF `<disable_collisions>` reason per pair). Everything a planner must not hit is a
 `CollisionScene` of `CollisionElement`s (moveit_msgs' PlanningScene / CollisionObject, each element
@@ -30,6 +33,7 @@ from robot_msgs.manipulation.collision_scene import (
     CollisionScene,
 )
 from robot_msgs.manipulation.grasp_pose import GraspPose
+from robot_msgs.manipulation.grasp_status import GRASP_STATES, GraspStatus
 from robot_msgs.manipulation.named_pose import (
     NAMED_POSES_SCHEMA,
     InverseKinematics,
@@ -50,6 +54,7 @@ from robot_msgs.manipulation.waypoint_action import WaypointAction
 __all__ = [
     "COMPLIANCES",
     "CONTACT_POLICIES",
+    "GRASP_STATES",
     "LABELS",
     "MOTIONS",
     "NAMED_POSES_SCHEMA",
@@ -60,6 +65,7 @@ __all__ = [
     "CollisionElement",
     "CollisionScene",
     "GraspPose",
+    "GraspStatus",
     "InverseKinematics",
     "NamedPose",
     "Waypoint",
