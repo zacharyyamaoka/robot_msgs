@@ -27,7 +27,8 @@ A part's C++ twin is declared by its own package, in an ``[[implementations]]`` 
 Asked "cpp", the C++ side counts only when, in this order: the row exists, it names cpp or
 cpp_arguments, a parity test names both sides, the twin has the reference's outside (read from
 source) and cpp_available says it can run. The first check that fails is the part's ``why``.
-A parity test names a side in its code or inside a string, never in a comment. A robot-sdk.toml
+A parity test names a side in its code or inside a string, never in a comment; matched files
+are tried smallest first and the first that counts is the one recorded. A robot-sdk.toml
 that cannot be read raises ValueError naming the file, whichever word the line says.
 
 Standard library only: the whole resolver runs without numpy and without the rest of robot_msgs.
@@ -197,7 +198,7 @@ class Choice:
 
     `language` is what actually runs ("python" or "cpp"); `target` is the "module:attribute"
     that is loaded (an absolute .so path for a like_keras block); `why` is one plain sentence;
-    `parity` lists the parity test files that made C++ count; `arguments` are extra keyword
+    `parity` names the one parity test file that made C++ count (the smallest that does); `arguments` are extra keyword
     arguments the row passes (a cpp_arguments row), read-only.
     """
 
@@ -1099,7 +1100,7 @@ def _arguments_text(arguments: Mapping[str, object]) -> str:
 
 
 def _parity(pattern, manifest: Path, sides: list[str], python: str):
-    """(good files relative to the manifest folder, their sha256, why or "")."""
+    """([the first file that counts, relative to the manifest folder], its sha256, why or "")."""
     if not isinstance(pattern, str) or not pattern.strip():
         return [], {}, (
             f"the row for {python} in {manifest.as_posix()} names no parity test, so nothing "
@@ -1115,8 +1116,12 @@ def _parity(pattern, manifest: Path, sides: list[str], python: str):
             f'no file matches parity = "{pattern}" beside {manifest.as_posix()}, so nothing '
             "holds the two sides equal"
         )
-    good, sums, notes = [], {}, []
-    for path in matched:
+    notes = []
+    # WHY smallest first and stop at the first file that counts (ruling 14): the gate's claim
+    # is "a test that names both sides exists", and one file proves it; start-up must stay
+    # cheap with ten parts on a line, so no file is tokenized after the first that counts.
+    # The name breaks a tie in size, so the same checkout always records the same file.
+    for path in sorted(matched, key=lambda path: (os.path.getsize(path), path)):
         base = Path(path).name
         if not _TEST_MODULE.fullmatch(base):
             # WHY: "the gate proves the test exists"; a Markdown note or a merge leftover
@@ -1156,14 +1161,13 @@ def _parity(pattern, manifest: Path, sides: list[str], python: str):
         if unnamed:
             notes.append(f"{base} does not name {', '.join(unnamed)}")
             continue
-        good.append(name)
-        sums[name] = hashlib.sha256(data).hexdigest()
-    if not good:
-        return [], {}, (
-            f'no parity test matching "{pattern}" holds a def test_ naming both '
-            f"{' and '.join(sides)} as whole words ({'; '.join(notes)})"
-        )
-    return good, sums, ""
+        return [name], {name: hashlib.sha256(data).hexdigest()}, ""
+    # WHY every file's note: with no file counting, the why names the nearest miss (which side
+    # no file names), never only that nothing matched.
+    return [], {}, (
+        f'no parity test matching "{pattern}" holds a def test_ naming both '
+        f"{' and '.join(sides)} as whole words ({'; '.join(notes)})"
+    )
 
 
 _TEST_FUNCTION = re.compile(r"^[ \t]*(?:async[ \t]+)?def[ \t]+test_", re.MULTILINE)

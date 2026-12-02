@@ -62,8 +62,8 @@ print(language.report(wiring))                     # every field of the table ge
 
 Given the table, the report also lists every field that was built without the line ("bound
 directly on the table") and says what that field really holds. `rows()` is the same record as
-JSON: `slot`, `asked`, `ran`, `target` (what was loaded), `why`, `parity` (the test files) and
-their `parity_sha256`, and `as_asked`. Write it to its own file beside the run's other results.
+JSON: `slot`, `asked`, `ran`, `target` (what was loaded), `why`, `parity` (the one test file
+that made C++ count) and its `parity_sha256`, and `as_asked`. Write it to its own file beside the run's other results.
 
 Keys on the line: `"*"` is every part; a part's own name (the first argument of `build` or
 `choose`) overrides it. A key with dots is a like_keras node path, and the nearest enclosing
@@ -190,8 +190,10 @@ is the `why` in its row.
    least one `def test_`, that names both sides as whole words: the last name of `python` and of
    `cpp` (for a `cpp_arguments` row, every text value, or every key when no value is text). A
    name counts in the code or inside a string, **never in a comment**: a commented-out
-   comparison is not a test. The line checks the test is there; it does not run it, so run your
-   parity tests as part of the package's normal tests.
+   comparison is not a test. One file is enough: the matching files are tried smallest first,
+   the first that counts is the one recorded in `parity`, and no further file is read. When none
+   counts, the why says which side no file names. The line checks the test is there; it does
+   not run it, so run your parity tests as part of the package's normal tests.
 4. The twin has the same outside: every public name of the reference (methods, properties,
    class attributes, `self.x` set in `__init__`, inherited names), read from the source without
    importing either side. For a function, the same parameter names. `needs=` (a tuple of names,
