@@ -943,10 +943,12 @@ def test_ruling_11_the_module_docstring_has_a_known_limits_section_naming_both(l
 
 # Three parity files that all count, padded so the order by size is the REVERSE of the order by
 # name: the smallest is the one a sort by name would try last.
+# WHY each file opens with its own first line: the `tokenized` spy tells files apart by the first
+# line the tokenizer reads. With one shared first line a module that tokenized all three passed.
 COUNTING_BY_SIZE = {
-    "tests/test_cpp_parity_a.py": PARITY + "\n\n" + "PADDING = 1\n" * 40,
-    "tests/test_cpp_parity_b.py": PARITY + "\n\n" + "PADDING = 1\n" * 20,
-    "tests/test_cpp_parity_c.py": PARITY,
+    "tests/test_cpp_parity_a.py": "# parity file a\n" + PARITY + "\n\n" + "PADDING = 1\n" * 40,
+    "tests/test_cpp_parity_b.py": "# parity file b\n" + PARITY + "\n\n" + "PADDING = 1\n" * 20,
+    "tests/test_cpp_parity_c.py": "# parity file c\n" + PARITY,
 }
 SMALLEST_COUNTING = "tests/test_cpp_parity_c.py"
 
