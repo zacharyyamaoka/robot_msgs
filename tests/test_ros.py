@@ -137,6 +137,8 @@ UNMAPPED = {
     "PlanResult",
     # an arm's IK order preference: MoveIt's IKFast plugins order by distance to a seed; no message ranks the branches
     "IKBranchRanking",
+    # a fitted plane with its residuals and inliers: shape_msgs/Plane carries only the coefficients
+    "PlaneFit",
     # a robot's saved position: SRDF <group_state> is a file entry, not a message (named_poses_to_srdf)
     "NamedPose",
     # moveit_msgs/AllowedCollisionMatrix is not in the Jazzy typestore; its stock file form is the
@@ -212,8 +214,9 @@ def test_catalog_is_split_into_mapped_and_unmapped():
     # types make 109; nine data-management types make 118; the four outer-API types (TimeRange, Region, Query,
     # Clip; PEP 0001) make 122; the four conditional-trajectory types (C6) make 126; the four belt / trigger
     # types and a second HwCommandSequence (PEP 0002) make 131; GraspStatus makes 132; IKCheckResult and
-    # PlanResult (0.16) make 134; GraspExpectation (0.17) makes 135; IKBranchRanking (0.18) makes 136; CompliantJointTrajectory (0.19) makes 137.
-    assert len(MAPPED) + 137 == len(EXAMPLES)
+    # PlanResult (0.16) make 134; GraspExpectation (0.17) makes 135; IKBranchRanking (0.18) makes 136; PlaneFit (0.19) makes 137;
+    # CompliantJointTrajectory (0.20) makes 138.
+    assert len(MAPPED) + 138 == len(EXAMPLES)
 
 
 @pytest.mark.parametrize("msg", MAPPED, ids=lambda m: type(m).__name__)

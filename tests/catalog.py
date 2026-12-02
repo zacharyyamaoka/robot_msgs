@@ -119,7 +119,7 @@ from robot_msgs.manipulation import (
 )
 from robot_msgs.robot import ObservedState, RobotConfig, RobotState
 from robot_msgs.sensor import CameraInfo, CameraSettings, Image, Imu, JointState, PointCloud
-from robot_msgs.shape import MeshResource, Plane, SolidPrimitive
+from robot_msgs.shape import MeshResource, Plane, SolidPrimitive, fit_plane
 from robot_msgs.std import ColorRGBA, DiagnosticRecord, Header, LogRecord, Metrics
 from robot_msgs.trajectory import (
     ConditionalJointTrajectory,
@@ -917,6 +917,7 @@ EXAMPLES = [
     L_PRISM,
     SolidPrimitive.cone(0.5, 0.2).to_mesh(12),
     Plane.from_point_normal(Point(0.0, 0.0, 0.75), Vector3(0.0, 0.0, 1.0)),
+    fit_plane([(0.0, 0.0, 0.10), (0.2, 0.0, 0.1002), (0.0, 0.2, 0.0999), (0.2, 0.2, 0.1001), (0.1, 0.1, 0.1)]),
     MeshResource("package://bam_arm/meshes/link1.stl", scale=Vector3(0.001, 0.001, 0.001)),
     JointTolerance(name="j1", position=0.01, velocity=0.1),
     PoseTolerance(position=0.005, rotation=0.02),
