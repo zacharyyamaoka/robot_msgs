@@ -101,7 +101,12 @@ def test_it_is_a_frozen_keyword_only_message_exported_from_trajectory():
     assert issubclass(cls, Msg)
     assert not issubclass(cls, JointTrajectory), "it wraps a JointTrajectory, it is not one (see the module doc)"
     params = cls.__dataclass_params__
-    assert params.frozen and not params.eq and not params.repr and params.kw_only
+    # ruler fix (2026-12-02, not the builder): `_DataclassParams.kw_only` exists only on Python 3.12+, and robot_msgs supports 3.11
+    # (CI red on 3.11 only). Keyword-only is the same property read from each field where the params lack it.
+    kw_only = getattr(params, "kw_only", None)
+    if kw_only is None:
+        kw_only = all(f.kw_only for f in dataclasses.fields(cls))
+    assert params.frozen and not params.eq and not params.repr and kw_only
     assert cls.__module__ == "robot_msgs.trajectory.compliant_joint_trajectory"
     # dispatcher ruler fix (2026-12-02): message_types() is keyed by type_name ("trajectory/..."), as
     # test_conditional_joint_trajectory.py checks it; the bare class name can never be a key
