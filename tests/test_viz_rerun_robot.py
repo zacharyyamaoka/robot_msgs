@@ -167,7 +167,8 @@ def test_every_plotted_series_and_the_tool_path_show_a_dot_per_sample(tiny, tmp_
     path = Path(viz_rerun.save(str(tmp_path / "arm.rrd"), plan=traj, robot=tiny))
     series = [f"/{field}/{joint}/plan" for field in ("positions", "velocities", "accelerations", "jerks")
               for joint in traj.joint_names] + [f"/tcp/{group}/plan" for group in
-                                                ("position_mm", "orientation_deg", "speed_mm_s", "angular_speed_deg_s")]
+                                                ("position_mm", "orientation_deg", "speed_mm_s", "angular_speed_deg_s",
+                                                 "velocity_mm_s", "angular_velocity_deg_s")]
     for entity in series:
         line = rows(path, entity, "SeriesLines:names")
         dots = rows(path, entity, "SeriesPoints:names")
@@ -220,7 +221,9 @@ def test_the_dashboard_is_the_arm_left_and_tabs_of_joint_and_tcp_plots_right_pau
     assert tabs["q / qd / qdd"][0].origin == "/notes/plan"
     tcp = names["TCP"]
     assert [name.split(" · ")[0] for name in tcp] == [
-        "TCP position [mm]", "TCP orientation [°]", "TCP speed [mm/s]", "TCP angular speed [°/s]"]
+        "TCP position [mm]", "TCP orientation [°]", "TCP speed [mm/s]", "TCP angular speed [°/s]",
+        "TCP velocity [mm/s]", "TCP angular velocity [°/s]"]
+    assert "x / y / z" in tcp[4] and "rx / ry / rz" in tcp[5]
     assert "roll / pitch / yaw" in tcp[1] and all("FK of tip" in name for name in tcp)
     panel = blueprint.time_panel
     assert (panel.play_state, panel.loop_mode, panel.timeline) == ("paused", "all", "t")
@@ -267,6 +270,48 @@ def test_the_tcp_tab_is_the_tips_position_orientation_and_speeds(tiny, tmp_path)
     np.testing.assert_allclose(angular[1:-1], omega[1:-1], rtol=2e-3, atol=0.05)
     linear = scalars(path, "/tcp/speed_mm_s/plan")
     np.testing.assert_allclose(linear, np.linalg.norm(np.gradient(tip, t, axis=0, edge_order=1), axis=1) * 1000.0)
+
+
+def test_the_tcp_velocity_axes_are_the_tips_world_frame_velocity_and_angular_velocity(tiny, tmp_path):
+    """WHY (Zach, 2026-12-03, pick-loop runs): "important for me to see the TCP info as well, like the velocity in x y z,
+    rx ry rz". The tip of Rz(pan) Ry(elbow) turns at omega = pan' z + elbow' Rz(pan) y in the root frame."""
+    traj = tiny_trajectory(201)
+    path = Path(viz_rerun.save(str(tmp_path / "tcp.rrd"), plan=traj, robot=tiny))
+    q, t = np.asarray(traj.positions), np.asarray(traj.t)
+    tip = tiny_tip(q)
+    velocity = instances(path, "/tcp/velocity_mm_s/plan")
+    np.testing.assert_allclose(velocity, np.gradient(tip, t, axis=0, edge_order=1) * 1000.0, atol=1e-9)
+    np.testing.assert_allclose(np.linalg.norm(velocity, axis=1), scalars(path, "/tcp/speed_mm_s/plan"), atol=1e-9)
+    rate = 0.5 * np.pi * np.sin(np.pi * t)
+    pan, elbow_rate = q[:, 0], 1.3 * rate
+    omega = np.degrees(np.stack([-np.sin(pan) * elbow_rate, np.cos(pan) * elbow_rate, 1.0 * rate], 1))
+    angular = instances(path, "/tcp/angular_velocity_deg_s/plan")
+    assert angular.shape == (len(t), 3)
+    np.testing.assert_allclose(angular[1:-1], omega[1:-1], atol=0.05)
+    # its magnitude is the angular speed strip, sample for sample (the ends included)
+    np.testing.assert_allclose(np.linalg.norm(angular, axis=1), scalars(path, "/tcp/angular_speed_deg_s/plan"),
+                               rtol=1e-6, atol=1e-6)
+
+
+def test_a_tool_moving_and_turning_at_constant_rates_reads_those_rates_on_every_axis(tiny, tmp_path):
+    from robot_msgs.geometry.rotations import quat_from_rotvec, quat_multiply
+
+    traj = tiny_trajectory()
+    t = np.linspace(0.0, 1.0, 31) ** 1.5  # an uneven clock: the rates must not depend on equal spacing
+    v = np.array([0.10, -0.20, 0.05])  # m/s
+    omega = np.radians([30.0, -10.0, 45.0])  # rad/s, about a fixed axis in the root frame
+    start = quat_from_rotvec(np.array([0.3, -0.2, 2.5]))  # a tool pointing somewhere, roll near ±180°
+    orientations = quat_multiply(quat_from_rotvec(t[:, None] * omega), start)  # R(t) = exp(omega t) R0
+    tool = PoseTrajectory(t=t, positions=[0.3, 0.1, 0.2] + t[:, None] * v, orientations=orientations,
+                          header=Header(frame_id="base"), child_frame_id="tcp")
+    path = Path(viz_rerun.save(str(tmp_path / "tool.rrd"), plan=traj, robot=tiny, tool=tool))
+    np.testing.assert_allclose(instances(path, "/tcp/velocity_mm_s/plan"), np.tile(v * 1000.0, (len(t), 1)), atol=1e-6)
+    angular = instances(path, "/tcp/angular_velocity_deg_s/plan")
+    np.testing.assert_allclose(angular, np.tile(np.degrees(omega), (len(t), 1)), atol=1e-6)
+    np.testing.assert_allclose(np.linalg.norm(angular, axis=1), scalars(path, "/tcp/angular_speed_deg_s/plan"),
+                               atol=1e-6)
+    assert rows(path, "/tcp/angular_velocity_deg_s/plan", "SeriesLines:names")[0][1] == ["rx", "ry", "rz"]
+    assert rows(path, "/tcp/velocity_mm_s/plan", "SeriesLines:names")[0][1] == ["x", "y", "z"]
 
 
 def test_the_playhead_table_gives_every_joint_in_degrees_and_its_worst_percent_of_limit(tiny, tmp_path):

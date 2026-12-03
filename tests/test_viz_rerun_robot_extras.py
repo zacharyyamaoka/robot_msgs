@@ -105,6 +105,30 @@ def test_plots_add_tabs_of_series_on_the_trajectorys_clock(tiny, tmp_path):
         viz_rerun.save(str(tmp_path / "b.rrd"), plan=traj, robot=tiny, plots={"X": {"y": {"a": np.zeros(3)}}})
 
 
+def test_a_plot_series_may_carry_its_own_clock_on_the_trajectorys_timeline(tiny, tmp_path):
+    """A pick loop's path progress, claw width and claw command are sampled by the loop, not on the trajectory's own
+    samples: ``{"t": ..., "values": ...}`` puts them on the same ``t`` timeline (t on the trajectory's clock)."""
+    traj = tiny_trajectory()
+    t0 = 5.0
+    traj = JointTrajectory(t=np.asarray(traj.t) + t0, joint_names=traj.joint_names, positions=traj.positions)
+    loop_t = t0 + np.linspace(0.0, 1.0, 7)
+    plots = {"Pick": {"path progress": {"progress": {"t": loop_t, "values": np.linspace(0.0, 1.0, 7)}},
+                      "claw [mm]": {"width": {"t": loop_t[:3], "values": [80.0, 60.0, 40.0]},
+                                    "command": np.full(len(traj.t), 40.0)}}}
+    path = Path(viz_rerun.save(str(tmp_path / "pick.rrd"), plan=traj, robot=tiny, plots=plots,
+                               events=[(t0 + 0.5, "stage: grasp")]))
+    progress = rows(path, "/plots/pick/0/progress", "Scalars:scalars")
+    np.testing.assert_allclose([at for at, _ in progress], np.linspace(0.0, 1.0, 7), atol=1e-9)  # t0 subtracted
+    np.testing.assert_allclose([value[0] for _, value in progress], np.linspace(0.0, 1.0, 7))
+    np.testing.assert_allclose(scalars(path, "/plots/pick/1/width"), [80.0, 60.0, 40.0])
+    np.testing.assert_allclose(scalars(path, "/plots/pick/1/command"), np.full(len(traj.t), 40.0))
+    assert [strip.name for strip in tabs_of(viz_rerun.robot_blueprint(traj, "plan", robot=tiny, plots=plots))["Pick"]] \
+        == ["path progress", "claw [mm]"]
+    with pytest.raises(ValueError, match="one value per time"):
+        viz_rerun.save(str(tmp_path / "b.rrd"), plan=traj, robot=tiny,
+                       plots={"X": {"y": {"a": {"t": loop_t, "values": np.zeros(3)}}}})
+
+
 def test_without_extras_the_dashboard_is_unchanged(tiny):
     traj = tiny_trajectory()
     plain = viz_rerun.robot_blueprint(traj, "plan", robot=tiny)
