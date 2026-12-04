@@ -1965,6 +1965,11 @@ for package in sys.argv[1:]:
                 found = L.find(key)
                 if not (found is None or isinstance(found, dict)):
                     OUT["wrong"].append([key, f"find answered {found!r}"])
+            except ValueError as error:
+                # A declared C++ twin is refused as a reference, naming the Python one to pass instead
+                # (language.choose's WHY): the right answer for it, and only for it.
+                if not ("is the C++ side of" in str(error) and "pass the Python reference" in str(error)):
+                    OUT["wrong"].append([key, f"ValueError: {error}"])
             except Exception as error:
                 OUT["wrong"].append([key, f"{type(error).__name__}: {error}"])
 '''
@@ -1972,9 +1977,10 @@ for package in sys.argv[1:]:
 
 def test_r2_every_real_class_and_function_gets_an_answer_from_the_line(tmp_path):
     """HELD. Asked cpp, every class and module-level function that robot_controllers, robot_bt
-    and robot_skills define (about 1500 of them, none with a C++ twin declared today) gets an
-    answer from choose() and from find(): nothing raises, Python runs with a why, and load()
-    hands back the very object."""
+    and robot_skills define (about 1500 of them) gets an answer from choose() and from find():
+    nothing raises, Python runs with a why, and load() hands back the very object. The one exception
+    is a declared C++ twin itself (robot_controllers' since 2026-12-04): choose() refuses it with a
+    ValueError naming the Python reference to pass instead, which is its right answer."""
     packages = {"robot_controllers": ROBOT_CONTROLLERS, "robot_bt": ROBOT_BT,
                 "robot_skills": ROBOT_SKILLS}
     present = {name: path.resolve() / "src" for name, path in packages.items()
