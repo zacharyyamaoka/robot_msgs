@@ -294,7 +294,22 @@ def save(
     an arrow at the tool point plus a Wrench tab, ``events=[(t, "release"), ...]`` puts moments on the timeline plus an
     Events tab, ``plots={tab: {plot title: {series: values}}}`` adds tabs of series on the trajectory's clock, and
     ``videos={"front": "front.mp4"}`` (or ``{"front": {"path": ..., "start_s": 0.0, "rate": 1.0}}``) adds a Video tab with
-    every camera side by side on the same playhead (see `video`)."""
+    every camera side by side on the same playhead (see `video`).
+
+    The TCP tab carries, beside position / orientation / speed, the velocity per axis (``/tcp/velocity_mm_s``, x / y /
+    z) and the angular velocity vector (``/tcp/angular_velocity_deg_s``, rx / ry / rz), both in the tool's frame (the
+    URDF root link's, unless ``tool``'s header names another link). A caller's own timelines go beside them through
+    ``plots=``: each series is either one value per trajectory sample, or ``{"t": times, "values": values}`` on its own
+    clock (``t`` on the trajectory's clock, as ``events=``). Each plot title is one strip, each tab one tab::
+
+        save("pick.rrd", plan=traj, robot=urdf, tool=tcp,
+             plots={"Pick": {"path progress [0..1]": {"progress": {"t": loop_t, "values": progress}},
+                             "claw [mm]": {"width": {"t": loop_t, "values": width_mm},
+                                           "command": {"t": loop_t, "values": command_mm}}}},
+             events=[(t_grasp, "stage: grasp"), (t_lift, "stage: lift")])
+
+    logs ``/plots/pick/0/progress``, ``/plots/pick/1/width`` and ``/plots/pick/1/command`` and adds a "Pick" tab after
+    TCP (a text series such as a stage name goes in ``events=``)."""
     stream = rr.RecordingStream(APPLICATION_ID)
     _extras_need_robot(robot, wrenches, events, plots, videos)
     if robot is not None:
@@ -702,7 +717,8 @@ def _(
 # you are showing on the right hand side ... we are always showing the 3d robot". So the page is split in half: the arm
 # on the left, always (start/end ghosts, the tool path solid up to the playhead and faint after it); tabs on the right:
 # q, qd, qdd, qddd (one strip per joint, degrees, limit lines), "q / qd / qdd" (R5's cards: all three as % of each
-# joint's own limits, under R5's at-the-playhead table) and TCP (position, orientation, speed, angular speed). Opens
+# joint's own limits, under R5's at-the-playhead table) and TCP (position, orientation, speed, angular speed, and
+# the velocity and angular velocity per axis). Opens
 # paused at t = 0 on q; every time cursor is the same playhead as the arm.
 #
 #     /positions|velocities|accelerations/<joint>/<name>   the stock series, degrees for revolute joints
@@ -711,6 +727,12 @@ def _(
 #     /limit_pct/<joint>/<name>                            q / qd / qdd as % of the joint's limits (the cards)
 #     /tcp/position_mm|orientation_deg/<axis>/<name>       the tool point, and its roll / pitch / yaw
 #     /tcp/speed_mm_s/<name>, /tcp/angular_speed_deg_s/<name>
+#     /tcp/velocity_mm_s/x|y|z/<name>                      d position / dt in the tool's frame (the root link's
+#                                                          unless the tool PoseTrajectory names another link)
+#     /tcp/angular_velocity_deg_s/rx|ry|rz/<name>          the angular velocity vector in that same frame; its
+#                                                          magnitude is angular_speed_deg_s
+#     /plots/<tab>/<plot index>/<series>                   ``plots=``: a caller's own series (see `save`)
+#     /events                                              ``events=``: moments on the timeline (see `save`)
 #     /notes/<name>                                        the playhead table, one per instant
 #     /world/<name>/robot|ghost_start|ghost_end/...        the URDF (Rerun's loader), frames prefixed <name>/
 #     /world/<name>/tool/trail|path|ends|stick             the tool path travelled, still to go, start / end; flange → TCP
@@ -781,18 +803,29 @@ def _slope(values: np.ndarray, t: np.ndarray) -> np.ndarray:
         return np.gradient(values, t, axis=0, edge_order=1)
 
 
-def _angular_rate(rotations: np.ndarray, t: np.ndarray) -> np.ndarray:
-    """|ω| per sample from rotation matrices: the angle turned between the neighbours over their time apart."""
-    from robot_msgs.geometry.rotations import quat_angle, quat_from_matrix
+def _angular_velocity(rotations: np.ndarray, t: np.ndarray) -> np.ndarray:
+    """ω (N, 3) rad/s per sample from rotation matrices, in the frame the rotations are expressed in (the space /
+    world frame, not the tool's own): log(R_next R_prev^T) over the neighbours' time apart, central inside and
+    one-sided at the ends, as `_slope` is for the position.
 
-    rate = np.zeros(len(t))
+    WHY world frame (Zach, 2026-12-03, pick-loop runs: "the velocity in x y z, rx ry rz"): rx / ry / rz then sit on the
+    same axes as the x / y / z velocity beside them, and a turn about a fixed axis reads as three flat lines."""
+    from robot_msgs.geometry.rotations import quat_conjugate, quat_from_matrix, quat_multiply, quat_to_rotvec
+
+    omega = np.zeros((len(t), 3))
     if len(t) < 2:
-        return rate
+        return omega
     q = quat_from_matrix(rotations)
-    rate[1:-1] = quat_angle(q[:-2], q[2:]) / (t[2:] - t[:-2])
-    rate[0] = quat_angle(q[0], q[1]) / (t[1] - t[0])
-    rate[-1] = quat_angle(q[-2], q[-1]) / (t[-1] - t[-2])
-    return rate
+    ahead, behind = np.concatenate([q[1:2], q[2:], q[-1:]]), np.concatenate([q[:1], q[:-2], q[-2:-1]])
+    dt = np.concatenate([t[1:2] - t[:1], t[2:] - t[:-2], t[-1:] - t[-2:-1]])
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return quat_to_rotvec(quat_multiply(ahead, quat_conjugate(behind))) / dt[:, None]
+
+
+def _angular_rate(rotations: np.ndarray, t: np.ndarray) -> np.ndarray:
+    """|ω| per sample from rotation matrices: the angle turned between the neighbours over their time apart (the
+    magnitude of `_angular_velocity`, so the speed strip and the rx / ry / rz strip always agree)."""
+    return np.linalg.norm(_angular_velocity(rotations, t), axis=1)
 
 
 def _joint_values(tree: Any, traj: JointTrajectory) -> dict[str, np.ndarray]:
@@ -1177,14 +1210,17 @@ class _RobotPlan(_JointPlan):
             self.tool_t, self.tool_xyz, rotations = self.seconds, links[tip][:, :3, 3], links[tip][:, :3, :3]
             self.tool_frame, self.tool_label = root, tip
             source = f"FK of {tip} in {root}"
-        speed = np.linalg.norm(_slope(self.tool_xyz, self.tool_t), axis=1) * 1000.0
+        velocity = _slope(self.tool_xyz, self.tool_t) * 1000.0
+        omega = np.degrees(_angular_velocity(rotations, self.tool_t))
         rpy = matrix_to_euler(rotations)
         self.tcp = {
             "position_mm": self.tool_xyz * 1000.0,
             # WHY unwrapped: a tool pointing down sits at roll ±180°, and the wrapped value flips sign every sample
             "orientation_deg": np.degrees(np.unwrap(rpy, axis=0)),
-            "speed_mm_s": speed,
-            "angular_speed_deg_s": np.degrees(_angular_rate(rotations, self.tool_t)),
+            "speed_mm_s": np.linalg.norm(velocity, axis=1),
+            "angular_speed_deg_s": np.linalg.norm(omega, axis=1),
+            "velocity_mm_s": velocity,
+            "angular_velocity_deg_s": omega,
         }
         # WHY say where: near |pitch| = 90° roll and yaw trade off fast (gimbal lock) though the tool turns smoothly;
         # every 3-angle set has such a place (tilt + yaw: pointing straight up), so the title names it instead
@@ -1235,16 +1271,30 @@ class _RobotPlan(_JointPlan):
                 _Strip(f"{label}: force [N] · peak {float(np.linalg.norm(forces, axis=1).max()):.1f} N · arrow 1 N = "
                        f"{per_newton} · x red, y green, z blue, |F| black", [f"/wrench/{part}/**"], legend=True)
                 for label, part, _, forces, _ in self.wrenches]  # fmt: skip
-        self.plots: list[tuple[str, int, str, np.ndarray]] = []
+        # WHY a series may bring its own clock (2026-12-03, pick-loop runs: path progress, claw width / command): a loop
+        # samples those at its own ticks, not at the trajectory's points; ``{"t": ..., "values": ...}`` (t on the
+        # trajectory's clock, like events=) lands them on the same t timeline without resampling
+        self.plots: list[tuple[str, int, str, np.ndarray, np.ndarray]] = []
         for tab, figures in (plots or {}).items():
             strips = []
             for index, (title, series) in enumerate(figures.items()):
                 for line, values in series.items():
-                    values = np.asarray(values, dtype=np.float64).reshape(-1)
-                    if len(values) != len(self.seconds):
-                        raise ValueError(f"plots[{tab!r}][{title!r}][{line!r}] needs one value per sample of the "
-                                         f"trajectory ({len(self.seconds)}), got {len(values)}")
-                    self.plots.append((f"/plots/{_part(tab).lower()}/{index}/{_part(line)}", index, str(line), values))
+                    where = f"plots[{tab!r}][{title!r}][{line!r}]"
+                    if isinstance(values, Mapping):
+                        seconds = np.asarray(values["t"], dtype=np.float64).reshape(-1) - t0
+                        values = np.asarray(values["values"], dtype=np.float64).reshape(-1)
+                        if len(values) != len(seconds):
+                            raise ValueError(f"{where} needs one value per time of its own t ({len(seconds)}), "
+                                             f"got {len(values)}")
+                    else:
+                        seconds = self.seconds
+                        values = np.asarray(values, dtype=np.float64).reshape(-1)
+                        if len(values) != len(self.seconds):
+                            raise ValueError(f"{where} needs one value per sample of the trajectory "
+                                             f"({len(self.seconds)}), got {len(values)}, or its own clock: "
+                                             '{"t": [...], "values": [...]}')
+                    self.plots.append((f"/plots/{_part(tab).lower()}/{index}/{_part(line)}", index, str(line), values,
+                                       seconds))
                 strips.append(_Strip(str(title), [f"/plots/{_part(tab).lower()}/{index}/**"], legend=True))
             if strips:
                 self.tabs[str(tab)] = strips
@@ -1282,6 +1332,10 @@ class _RobotPlan(_JointPlan):
                    [f"/tcp/speed_mm_s/{self.part}"], _snap(0.0, max(float(speed.max()), 1.0))),
             _Strip(f"TCP angular speed [°/s] · peak {angular[turn]:.0f} at {self.tool_t[turn]:.2f} s · {source}",
                    [f"/tcp/angular_speed_deg_s/{self.part}"], _snap(0.0, max(float(angular.max()), 1.0))),
+            _Strip(f"TCP velocity [mm/s] · x / y / z in {self.tool_frame} · {source}",
+                   [f"/tcp/velocity_mm_s/{self.part}"], legend=True),
+            _Strip(f"TCP angular velocity [°/s] · rx / ry / rz about {self.tool_frame}'s axes · {source}",
+                   [f"/tcp/angular_velocity_deg_s/{self.part}"], legend=True),
         ]  # fmt: skip
 
 
@@ -1431,7 +1485,8 @@ def _log_robot(traj: JointTrajectory, plan: _RobotPlan, recording: rr.RecordingS
     # 4. the TCP: position and orientation, each one entity whose three instances are its axes (so the legend reads
     #    x, y, z and roll, pitch, yaw in that order: separate entities sort by path, pitch first), and its speeds
     tool_t = [rr.TimeColumn(TIMELINE, duration=plan.tool_t)]
-    for group, axes in (("position_mm", ["x", "y", "z"]), ("orientation_deg", ["roll", "pitch", "yaw"])):
+    for group, axes in (("position_mm", ["x", "y", "z"]), ("orientation_deg", ["roll", "pitch", "yaw"]),
+                        ("velocity_mm_s", ["x", "y", "z"]), ("angular_velocity_deg_s", ["rx", "ry", "rz"])):
         entity = f"/tcp/{group}/{part}"
         recording.log(entity, rr.SeriesLines(names=axes, colors=list(_AXIS_COLORS)), _dots(axes, list(_AXIS_COLORS)),
                       static=True)  # fmt: skip
@@ -1517,9 +1572,9 @@ def _log_extras(plan: _RobotPlan, recording: rr.RecordingStream, frame: Any) -> 
         norm = f"/wrench/{wpart}/magnitude"
         recording.log(norm, rr.SeriesLines(names="|F|", colors=(30, 30, 30), widths=2.0), static=True)
         recording.send_columns(norm, indexes=on, columns=rr.Scalars.columns(scalars=magnitude))
-    for entity, _, line, values in plan.plots:
+    for entity, _, line, values, seconds in plan.plots:
         recording.log(entity, rr.SeriesLines(names=line), _dots(line, None), static=True)
-        recording.send_columns(entity, indexes=[rr.TimeColumn(TIMELINE, duration=plan.seconds)],
+        recording.send_columns(entity, indexes=[rr.TimeColumn(TIMELINE, duration=seconds)],
                                columns=rr.Scalars.columns(scalars=values))
     for _, part_, path, start_s, rate in getattr(plan, "videos", ()):
         video(path, part_, recording=recording, start_s=start_s, rate=rate)
