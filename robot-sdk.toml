@@ -34,3 +34,11 @@ symbol = "robot_msgs.control.joint_command_controller.JointCommandController"
 place = "interface"
 name = "Hardware interface"
 symbol = "robot_msgs.control.hardware_interface.HardwareInterface"
+
+# The language line (docs/language.md): the JointCommandController's C++ twin. tests/test_cpp_parity_jcc.py runs every
+# JCC test in lockstep with it, plus a seeded fuzz, bit for bit after every call.
+[[implementations]]
+python        = "robot_msgs.control.joint_command_controller:JointCommandController"
+cpp           = "robot_msgs.control.joint_command_controller_cpp:JointCommandControllerCpp"
+cpp_available = "robot_msgs.control.joint_command_controller_cpp:cpp_available"
+parity        = "tests/test_cpp_parity*.py"
