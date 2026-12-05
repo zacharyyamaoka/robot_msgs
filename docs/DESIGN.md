@@ -546,6 +546,10 @@ pick); A is built, in `robot_msgs.trajectory`:
   bam_msgs); `GraspParams.approach_angle` is bam_msgs' `vertical_angle_scale` (0 = along the
   grasp z, 1 = vertical); no start / travel / end velocities, since Ruckig solves those
   time-optimally - add them when needed.
+- `WaypointParams.label` is the human-readable name (unique in the trajectory; the flat `name`) and
+  `WaypointParams.type` the semantic phase, a `WaypointType` enum over the flat `label` vocabulary.
+  Zach, 2026-12-05: "the label is the human-readable thing, the type is the semantic meaning, and we
+  should probably have an enum for the type so you choose from a predefined set."
 - Per-waypoint `joint_limits` (arm and hand) may tighten the trajectory's.
 - `WaypointAction` stays until its consumers move; `action.to_trajectory()` and
   `trajectory.to_action()` convert, and `to_action` names what the flat message cannot hold.

@@ -2154,7 +2154,7 @@ def _(path: WaypointPath, name: str | None = None, *, recording: rr.RecordingStr
 def _(waypoint: TrajectoryWaypoint, name: str | None = None, *, recording: rr.RecordingStream) -> None:
     p = waypoint.pose.pose.position
     _frame(
-        f"world/{_part(name or waypoint.name)}",
+        f"world/{_part(name or waypoint.label)}",
         [p.x, p.y, p.z],
         _xyzw(waypoint.pose.pose.orientation),
         recording,
@@ -2168,13 +2168,13 @@ def _(trajectory: WaypointTrajectory, name: str | None = None, *, recording: rr.
     points = trajectory.to_path().positions().tolist()
     _log(recording, f"{base}/path", rr.LineStrips3D([points]), static=True)
     labels = [
-        f"{i} {w.name}" + (f" [{w.label}]" if w.label and w.label != w.name else "")
+        f"{i} {w.label}" + (f" [{w.type}]" if w.type and w.type != w.label else "")
         for i, w in enumerate(trajectory.waypoints)
     ]
     _log(recording, f"{base}/points", rr.Points3D(points, labels=labels), static=True)
     for w in trajectory.waypoints:
         p, q = w.pose.pose.position, w.pose.pose.orientation
-        _frame(f"{base}/{_part(w.name)}", [p.x, p.y, p.z], _xyzw(q), recording)
+        _frame(f"{base}/{_part(w.label)}", [p.x, p.y, p.z], _xyzw(q), recording)
 
 
 __all__ = [

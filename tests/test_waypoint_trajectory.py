@@ -42,12 +42,12 @@ def pick(**params) -> WaypointTrajectory:
     return WaypointTrajectory(
         params=WaypointTrajectoryParams(arm_joints=("j1", "j2"), hand_joints=("claw",), **params),
         waypoints=(
-            Waypoint(at(0.3, 0.0, 0.3), WaypointParams(name="start", label="start")),
+            Waypoint(at(0.3, 0.0, 0.3), WaypointParams(label="start", type="start")),
             Waypoint(
                 at(0.4, 0.0, 0.1),
                 WaypointParams(
-                    name="approach",
                     label="approach",
+                    type="approach",
                     hand=HandParams(width=0.055),
                     path=PathParams(shape="PTP", blend_radius=0.02, n_blend_points=1),
                 ),
@@ -55,8 +55,8 @@ def pick(**params) -> WaypointTrajectory:
             Waypoint(
                 at(0.4, 0.0, 0.02),
                 WaypointParams(
-                    name="close",
                     label="close",
+                    type="close",
                     arm=ArmParams(joint_angles=(0.1, -0.4), sleep_sec=0.2),
                     point=PointParams().set_sync(0.1, (2, 0, 0)),
                     hand=HandParams(width=0.029, max_effort=20.0, joint_angles=(0.22,)),
@@ -64,7 +64,7 @@ def pick(**params) -> WaypointTrajectory:
             ),
             Waypoint(
                 at(0.4, 0.0, 0.15),
-                WaypointParams(name="lift", label="lift", point=PointParams(sync_at_target_time=True)),
+                WaypointParams(label="lift", type="lift", point=PointParams(sync_at_target_time=True)),
             ),
         ),
     )
@@ -88,7 +88,7 @@ def test_one_params_per_waypoint_nested_by_body():
     trajectory = pick()
     assert [type(w.params) for w in trajectory] == [WaypointParams] * 4
     close = trajectory["close"]
-    assert (close.name, close.label) == ("close", "close")
+    assert (close.label, close.type) == ("close", "close")
     assert close.params.hand.width == 0.029 and close.params.hand.joint_angles == (0.22,)
     assert trajectory["approach"].params.path.n_blend_points == 1
     assert trajectory.index_of("lift") == 3 and trajectory[3] is trajectory["lift"]
@@ -114,7 +114,7 @@ def test_json_round_trip_is_lossless():
 
 def test_the_five_bar_example_is_seven_waypoints_with_one_synced():
     trajectory = five_bar_pick()
-    assert trajectory.names == (
+    assert trajectory.labels == (
         "start",
         "approach",
         "descend",
@@ -123,7 +123,7 @@ def test_the_five_bar_example_is_seven_waypoints_with_one_synced():
         "release",
         "return",
     )
-    synced = [w.name for w in trajectory if w.params.point.sync_velocity is not None]
+    synced = [w.label for w in trajectory if w.params.point.sync_velocity is not None]
     assert synced == ["close"] and trajectory.sync_target_index() == 3
     assert [w.params.hand.width for w in trajectory] == [
         None,
@@ -194,12 +194,12 @@ def test_the_sync_is_on_the_point_not_the_arm():
     assert not arm_fields & {"sync_velocity", "sync_at_target_time"}
     assert not hasattr(ArmParams, "set_sync")
     point = PointParams().set_sync(0.1, (1, 0, 0))
-    params = WaypointParams(name="close", point=point)
+    params = WaypointParams(label="close", point=point)
     assert params.point.sync_speed == pytest.approx(0.1)
-    assert WaypointParams(name="a").point == PointParams()
+    assert WaypointParams(label="a").point == PointParams()
     trajectory = pick()
     assert trajectory.is_sync_required
-    assert [w.name for w in trajectory if w.params.point.sync_at_target_time] == ["lift"]
+    assert [w.label for w in trajectory if w.params.point.sync_at_target_time] == ["lift"]
 
 
 def test_arm_carries_a_path_tolerance_and_a_joint_impedance():
@@ -241,14 +241,38 @@ def test_grasp_approach_angle_is_zero_along_the_grasp_z_to_one_vertical():
             GraspParams(object_width=0.02, approach_angle=bad)
 
 
+def test_label_is_the_human_name_and_type_the_semantic_enum():
+    # WHY (Zach, 2026-12-05): "the label is the human-readable thing, the type is the semantic meaning, and we should
+    # probably have an enum for the type so you choose from a predefined set."
+    from robot_msgs.manipulation import LABELS
+    from robot_msgs.trajectory import WAYPOINT_TYPES, WaypointType
+
+    assert WAYPOINT_TYPES == tuple(LABELS)  # the flat message's label vocabulary, word for word
+    params = WaypointParams(label="descend", type="grasp")
+    assert params.type is WaypointType.GRASP and params.type == "grasp"
+    assert {f.name for f in dataclasses.fields(WaypointParams)} >= {"label", "type"}
+    assert "name" not in {f.name for f in dataclasses.fields(WaypointParams)}
+    trajectory = pick()
+    assert trajectory.labels == ("start", "approach", "close", "lift")
+    assert [w.label for w in trajectory.of_type(WaypointType.CLOSE)] == ["close"]
+    assert trajectory.of_type("lift") == (trajectory["lift"],)
+    loaded = WaypointTrajectory.from_dict(json.loads(json.dumps(trajectory.to_dict())))
+    assert loaded["close"].type is WaypointType.CLOSE
+    flat = WaypointAction(waypoints=(FlatWaypoint(name="descend", label="grasp", pose=at(0.4, 0, 0.1).pose),
+                                     FlatWaypoint(name="end", pose=at(0.4, 0, 0.2).pose)))  # fmt: skip
+    converted = flat.to_trajectory()
+    assert (converted[0].label, converted[0].type) == ("descend", WaypointType.GRASP)
+    assert converted.to_action() == flat
+
+
 # ── what it refuses ──
 
 
 @pytest.mark.parametrize(
     ("build", "match"),
     [
-        (lambda: WaypointParams(name=""), "empty"),
-        (lambda: WaypointParams(name="a", label="grab"), "label"),
+        (lambda: WaypointParams(label=""), "empty"),
+        (lambda: WaypointParams(label="a", type="grab"), "type"),
         (lambda: PathParams(n_blend_points=1.5), "whole"),
         (lambda: PathParams(shape="spline"), "shape"),
         (lambda: PathParams(shape="joint"), "shape"),

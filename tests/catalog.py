@@ -916,15 +916,15 @@ EXAMPLES = [
                 approach_angle=0.5),
     HandParams(width=0.04, grasp=GraspParams.for_item(0.025, object_id="7.120/0")),
     WaypointParams(
-        name="closed_grasp",
-        label="close",
+        label="closed_grasp",
+        type="close",
         point=PointParams(sync_velocity=Vector3(0.1, 0.0, 0.0)),
         arm=ArmParams(sleep_sec=0.2),
         hand=HandParams(width=0.012, max_effort=20.0),
     ),
     TrajectoryWaypoint(
         pose=PoseStamped.from_xyz_rpy(0.42, -0.05, 0.03, math.pi, 0.0, 0.3, frame_id="world"),
-        params=WaypointParams(name="closed_grasp", label="close", hand=HandParams(width=0.012)),
+        params=WaypointParams(label="closed_grasp", type="close", hand=HandParams(width=0.012)),
     ),
     WaypointTrajectoryParams(
         tool_frame="tcp_world",
@@ -945,13 +945,13 @@ EXAMPLES = [
         waypoints=(
             TrajectoryWaypoint(
                 pose=PoseStamped.from_xyz_rpy(0.3, 0.0, 0.3, math.pi, 0, 0, frame_id="world"),
-                params=WaypointParams(name="start", label="start"),
+                params=WaypointParams(label="start", type="start"),
             ),
             TrajectoryWaypoint(
                 pose=PoseStamped.from_xyz_rpy(0.42, -0.05, 0.10, math.pi, 0.0, 0.3, frame_id="world"),
                 params=WaypointParams(
-                    name="pre_grasp",
                     label="pre_grasp",
+                    type="pre_grasp",
                     hand=HandParams(width=0.06),
                     path=PathParams(blend_radius=0.02, n_blend_points=4),
                 ),
@@ -959,8 +959,8 @@ EXAMPLES = [
             TrajectoryWaypoint(
                 pose=PoseStamped.from_xyz_rpy(0.42, -0.05, 0.03, math.pi, 0.0, 0.3, frame_id="world"),
                 params=WaypointParams(
-                    name="closed_grasp",
-                    label="close",
+                    label="closed_grasp",
+                    type="close",
                     point=PointParams(sync_velocity=Vector3(0.1, 0.0, 0.0)),
                     arm=ArmParams(joint_angles=(0.1, -0.4), joint_impedance=JointImpedance(kp_scale=(0.5, 0.5))),
                     hand=HandParams(width=0.012, joint_angles=(0.012,)),
@@ -969,7 +969,7 @@ EXAMPLES = [
             ),
             TrajectoryWaypoint(
                 pose=PoseStamped.from_xyz_rpy(0.42, -0.05, 0.15, math.pi, 0.0, 0.3, frame_id="world"),
-                params=WaypointParams(name="lift", label="lift", point=PointParams(sync_at_target_time=True)),
+                params=WaypointParams(label="lift", type="lift", point=PointParams(sync_at_target_time=True)),
             ),
         ),
     ),

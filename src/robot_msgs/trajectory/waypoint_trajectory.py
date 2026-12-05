@@ -30,7 +30,6 @@ from robot_msgs.manipulation._common import non_negative, positive
 # WHY the submodules, not robot_msgs.manipulation: manipulation imports robot_msgs.trajectory, so
 # reaching through its package here would close an import cycle.
 from robot_msgs.manipulation.cartesian_limits import CartesianLimits
-from robot_msgs.manipulation.waypoint import LABELS, WaypointLabel
 from robot_msgs.sensor import JointState
 from robot_msgs.std import Header
 from robot_msgs.trajectory.grasp_params import GraspParams
@@ -38,6 +37,7 @@ from robot_msgs.trajectory.joint_impedance import JointImpedance
 from robot_msgs.trajectory.joint_limits import JointLimits
 from robot_msgs.trajectory.path import Path
 from robot_msgs.trajectory.path_tolerance import PathTolerance
+from robot_msgs.trajectory.waypoint_type import WAYPOINT_TYPES, WaypointType
 
 PathShape = Literal["PTP", "LIN"]
 """How the segment ending at a waypoint is shaped: ``PTP`` (point to point: every joint linear in
@@ -251,29 +251,35 @@ class HandParams(Msg):
 class WaypointParams(Msg):
     """Everything attached to one waypoint, nested by what it drives.
 
-    - `name`: any string, unique within its trajectory; `label`: what it means (`WaypointLabel`:
-      tools key on ``close``, ``ready``...).
+    - `label`: the human-readable name, any string, unique within its trajectory; `type`: what it
+      means, a `WaypointType` (tools key on ``close``, ``ready``...), `None` when it is no phase.
+      WHY both (Zach, 2026-12-05): "the label is the human-readable thing, the type is the semantic
+      meaning, and we should probably have an enum for the type so you choose from a predefined set."
     - `point`: `PointParams`, how the waypoint itself moves (a target on a conveyor).
     - `arm` / `hand` / `path`: `ArmParams`, `HandParams`, `PathParams`.
     """
 
-    name: str
-    label: WaypointLabel | None = None
+    label: str
+    type: WaypointType | None = None
     point: PointParams = field(default_factory=PointParams)
     arm: ArmParams = field(default_factory=ArmParams)
     hand: HandParams = field(default_factory=HandParams)
     path: PathParams = field(default_factory=PathParams)
 
     def __post_init__(self) -> None:
-        set_field(self, "name", str(self.name))
-        if not self.name:
-            raise ValueError("WaypointParams.name cannot be empty")
-        if self.label is not None and self.label not in LABELS:
-            raise ValueError(f"waypoint {self.name!r}: label {self.label!r} is not one of {LABELS}")
-        expect_type(f"waypoint {self.name!r}.point", self.point, PointParams)
-        expect_type(f"waypoint {self.name!r}.arm", self.arm, ArmParams)
-        expect_type(f"waypoint {self.name!r}.hand", self.hand, HandParams)
-        expect_type(f"waypoint {self.name!r}.path", self.path, PathParams)
+        set_field(self, "label", str(self.label))
+        if not self.label:
+            raise ValueError("WaypointParams.label cannot be empty")
+        if self.type is not None:
+            if self.type not in WAYPOINT_TYPES:
+                raise ValueError(
+                    f"waypoint {self.label!r}: type {self.type!r} is not one of {WAYPOINT_TYPES}"
+                )
+            set_field(self, "type", WaypointType(self.type))
+        expect_type(f"waypoint {self.label!r}.point", self.point, PointParams)
+        expect_type(f"waypoint {self.label!r}.arm", self.arm, ArmParams)
+        expect_type(f"waypoint {self.label!r}.hand", self.hand, HandParams)
+        expect_type(f"waypoint {self.label!r}.path", self.path, PathParams)
 
 
 @dataclass(frozen=True, eq=False, repr=False)
@@ -288,12 +294,12 @@ class Waypoint(Msg):
         expect_type("Waypoint.params", self.params, WaypointParams)
 
     @property
-    def name(self) -> str:
-        return self.params.name
+    def label(self) -> str:
+        return self.params.label
 
     @property
-    def label(self) -> WaypointLabel | None:
-        return self.params.label
+    def type(self) -> WaypointType | None:
+        return self.params.type
 
 
 # ── the whole trajectory ─────────────────────────────────────────────────────
@@ -309,8 +315,8 @@ class WaypointTrajectoryParams(Msg):
       and `joint_limits` uses.
     - `cartesian_limits`, `arm_limits`, `hand_limits`: limits for the whole motion (a waypoint's
       own `joint_limits` may only tighten them).
-    - `sync_target`: the name of the waypoint a moving target is caught at, when any waypoint has a
-      `point.sync_velocity`; `None` = the one labelled ``close``, if there is exactly one.
+    - `sync_target`: the label of the waypoint a moving target is caught at, when any waypoint has a
+      `point.sync_velocity`; `None` = the one of type ``close``, if there is exactly one.
     """
 
     tool_frame: str = "tcp"
@@ -355,17 +361,17 @@ class WaypointTrajectory(Msg):
             raise ValueError("WaypointTrajectory needs at least one waypoint")
         for waypoint in self.waypoints:
             expect_type("WaypointTrajectory.waypoints[]", waypoint, Waypoint)
-        names = [w.name for w in self.waypoints]
-        duplicates = sorted({n for n in names if names.count(n) > 1})
+        labels = [w.label for w in self.waypoints]
+        duplicates = sorted({n for n in labels if labels.count(n) > 1})
         if duplicates:
-            raise ValueError(f"WaypointTrajectory has duplicate waypoint names: {duplicates}")
+            raise ValueError(f"WaypointTrajectory has duplicate waypoint labels: {duplicates}")
         # WHY one frame (bam_msgs v3): "all points should be for the same frame ID no?"
         frames = sorted({w.pose.header.frame_id for w in self.waypoints})
         if len(frames) > 1:
             raise ValueError(f"WaypointTrajectory waypoints are in several frames: {frames}")
         if self.waypoints[-1].params.path.blend_radius != 0.0:
             raise ValueError(
-                f"the last waypoint {names[-1]!r} cannot be blended (blend_radius must be 0)"
+                f"the last waypoint {labels[-1]!r} cannot be blended (blend_radius must be 0)"
             )
         p = self.params
         for w in self.waypoints:
@@ -375,12 +381,12 @@ class WaypointTrajectory(Msg):
             ):
                 if joints and angles is not None and len(angles) != len(joints):
                     raise ValueError(
-                        f"waypoint {w.name!r} has {len(angles)} {side} joint angles, "
+                        f"waypoint {w.label!r} has {len(angles)} {side} joint angles, "
                         f"{side}_joints is {joints}"
                     )
                 if limits is not None and joints and limits.joint_names != joints:
                     raise ValueError(
-                        f"waypoint {w.name!r}: {side}.joint_limits is for {limits.joint_names}, "
+                        f"waypoint {w.label!r}: {side}.joint_limits is for {limits.joint_names}, "
                         f"{side}_joints is {joints}"
                     )
             impedance = w.params.arm.joint_impedance
@@ -388,11 +394,11 @@ class WaypointTrajectory(Msg):
                 scales = getattr(impedance, name)
                 if scales and p.arm_joints and len(scales) != len(p.arm_joints):
                     raise ValueError(
-                        f"waypoint {w.name!r}: arm.joint_impedance.{name} has {len(scales)} "
+                        f"waypoint {w.label!r}: arm.joint_impedance.{name} has {len(scales)} "
                         f"scales, arm_joints is {p.arm_joints}"
                     )
-        if p.sync_target is not None and p.sync_target not in names:
-            raise ValueError(f"sync_target {p.sync_target!r} is not a waypoint: {names}")
+        if p.sync_target is not None and p.sync_target not in labels:
+            raise ValueError(f"sync_target {p.sync_target!r} is not a waypoint: {labels}")
 
     # ── reading it ──
 
@@ -403,31 +409,31 @@ class WaypointTrajectory(Msg):
         return iter(self.waypoints)
 
     def __getitem__(self, key: int | str) -> Waypoint:
-        """A waypoint by position or by name."""
+        """A waypoint by position or by label."""
         if isinstance(key, str):
             return self.waypoints[self.index_of(key)]
         return self.waypoints[key]
 
     @property
-    def names(self) -> tuple[str, ...]:
-        return tuple(w.name for w in self.waypoints)
+    def labels(self) -> tuple[str, ...]:
+        return tuple(w.label for w in self.waypoints)
 
     @property
     def frame_id(self) -> str:
         """The frame every waypoint is in."""
         return self.waypoints[0].pose.header.frame_id
 
-    def index_of(self, name: str) -> int:
+    def index_of(self, label: str) -> int:
         try:
-            return self.names.index(name)
+            return self.labels.index(label)
         except ValueError:
-            raise KeyError(f"no waypoint named {name!r}; waypoints: {self.names}") from None
+            raise KeyError(f"no waypoint labelled {label!r}; waypoints: {self.labels}") from None
 
-    def labelled(self, label: WaypointLabel) -> tuple[Waypoint, ...]:
-        """Every waypoint carrying `label`, in order."""
-        if label not in LABELS:
-            raise ValueError(f"{label!r} is not one of {LABELS}")
-        return tuple(w for w in self.waypoints if w.label == label)
+    def of_type(self, waypoint_type: WaypointType | str) -> tuple[Waypoint, ...]:
+        """Every waypoint of `waypoint_type`, in order."""
+        if waypoint_type not in WAYPOINT_TYPES:
+            raise ValueError(f"{waypoint_type!r} is not one of {WAYPOINT_TYPES}")
+        return tuple(w for w in self.waypoints if w.type == waypoint_type)
 
     def to_path(self) -> Path:
         """Just the poses, in order: a `Path` (nav_msgs/Path) any pose viewer draws."""
@@ -446,7 +452,7 @@ class WaypointTrajectory(Msg):
         """Where a moving target is caught: `params.sync_target`, else the single ``close``."""
         if self.params.sync_target is not None:
             return self.index_of(self.params.sync_target)
-        closes = [i for i, w in enumerate(self.waypoints) if w.label == "close"]
+        closes = [i for i, w in enumerate(self.waypoints) if w.type == WaypointType.CLOSE]
         return closes[0] if len(closes) == 1 else None
 
     def joint_angles(self) -> tuple[tuple[float, ...] | None, ...]:

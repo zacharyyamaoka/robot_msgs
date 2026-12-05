@@ -137,7 +137,7 @@ class WaypointAction(Msg):
 
     def to_trajectory(self) -> WaypointTrajectory:
         """The same request as a `WaypointTrajectory`: each flat field moves into its nested group
-        (``dwell`` -> ``arm.sleep_sec``, ``target_velocity`` -> ``point.sync_velocity``, ``motion``
+        (``name`` / ``label`` -> ``label`` / ``type``, ``dwell`` -> ``arm.sleep_sec``, ``target_velocity`` -> ``point.sync_velocity``, ``motion``
         ``joint`` / ``line`` -> ``path.shape`` ``PTP`` / ``LIN``, ``joints`` ->
         ``arm.joint_angles`` + ``hand.joint_angles`` split at ``len(arm_joints)``...)."""
         # WHY here, not at the top: robot_msgs.trajectory's waypoint module imports this package.
@@ -161,8 +161,10 @@ class WaypointAction(Msg):
                 arm_angles = w.joints[:n_arm] if n_arm else w.joints
                 hand_angles = (w.joints[n_arm:] or None) if n_arm else None
             params = WaypointParams(
-                name=w.name,
-                label=w.label,
+                # WHY renamed (Zach, 2026-12-05): the flat name is the trajectory's human-readable label, the flat label its
+                # semantic type
+                label=w.name,
+                type=w.label,
                 point=PointParams(
                     sync_velocity=w.target_velocity, sync_at_target_time=w.sync_at_target_time
                 ),
@@ -210,25 +212,25 @@ def action_from_trajectory(trajectory: WaypointTrajectory) -> WaypointAction:
         point, arm, hand, path = w.params.point, w.params.arm, w.params.hand, w.params.path
         if arm.joint_limits is not None or hand.joint_limits is not None:
             raise ValueError(
-                f"waypoint {w.name!r} has its own joint_limits; WaypointAction cannot hold them"
+                f"waypoint {w.label!r} has its own joint_limits; WaypointAction cannot hold them"
             )
         defaults = ArmParams()
         for name in ("tol", "joint_impedance"):
             if getattr(arm, name) != getattr(defaults, name):
                 raise ValueError(
-                    f"waypoint {w.name!r} has an arm.{name}; WaypointAction cannot hold it"
+                    f"waypoint {w.label!r} has an arm.{name}; WaypointAction cannot hold it"
                 )
         if hand.grasp is not None:
-            raise ValueError(f"waypoint {w.name!r} has a hand.grasp; WaypointAction cannot hold it")
+            raise ValueError(f"waypoint {w.label!r} has a hand.grasp; WaypointAction cannot hold it")
         if arm.joint_angles is None and hand.joint_angles is not None:
             raise ValueError(
-                f"waypoint {w.name!r} has hand joint angles without arm ones; WaypointAction cannot hold them"
+                f"waypoint {w.label!r} has hand joint angles without arm ones; WaypointAction cannot hold them"
             )
         joints = None if arm.joint_angles is None else arm.joint_angles + (hand.joint_angles or ())
         waypoints.append(
             Waypoint(
-                name=w.name,
-                label=w.label,
+                name=w.label,
+                label=None if w.type is None else w.type.value,
                 pose=w.pose.pose,
                 gripper_width=hand.width,
                 gripper_max_effort=hand.max_effort,

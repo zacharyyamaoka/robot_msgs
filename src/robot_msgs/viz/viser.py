@@ -385,8 +385,8 @@ def _(path: WaypointPath, name: str | None = None, *, server: viser.ViserServer)
 
 @log.register
 def _(waypoint: TrajectoryWaypoint, name: str | None = None, *, server: viser.ViserServer) -> None:
-    base = f"/{_part(name or waypoint.name)}"
-    _frame(server, base, waypoint.pose.pose, label=waypoint.label or waypoint.name)
+    base = f"/{_part(name or waypoint.label)}"
+    _frame(server, base, waypoint.pose.pose, label=waypoint.label)
     if waypoint.params.hand.width is not None:
         _gripper(server, f"{base}/jaws", waypoint.params.hand.width)
 
@@ -396,8 +396,8 @@ def _(trajectory: WaypointTrajectory, name: str | None = None, *, server: viser.
     base = f"/{_part(name or 'WaypointTrajectory')}"
     _polyline(server, f"{base}/path", trajectory.to_path().positions())
     for i, w in enumerate(trajectory.waypoints):
-        node = f"{base}/{i}_{_part(w.name)}"
-        _frame(server, node, w.pose.pose, label=f"{i} {w.label or w.name}")
+        node = f"{base}/{i}_{_part(w.label)}"
+        _frame(server, node, w.pose.pose, label=f"{i} {w.label}")
         if w.params.hand.width is not None:
             _gripper(server, f"{node}/jaws", w.params.hand.width)
 

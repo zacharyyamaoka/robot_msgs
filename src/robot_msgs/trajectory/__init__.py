@@ -54,6 +54,7 @@ from robot_msgs.trajectory.trajectory import (
     sample,
     sample_fields,
 )
+from robot_msgs.trajectory.waypoint_type import WAYPOINT_TYPES, WaypointType
 from robot_msgs.trajectory.wrench_trajectory import WrenchTrajectory, WrenchTrajectoryPoint
 
 # isort: split
@@ -93,6 +94,8 @@ __all__ = [
     "WaypointParams",
     "WaypointTrajectory",
     "WaypointTrajectoryParams",
+    "WaypointType",
+    "WAYPOINT_TYPES",
     "POSITION_KINDS",
     "SOFTWARE",
     "CompliantJointTrajectory",

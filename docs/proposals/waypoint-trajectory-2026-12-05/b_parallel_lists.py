@@ -53,7 +53,7 @@ class WaypointTrajectory(Msg):
             raise ValueError(
                 "WaypointTrajectory needs at least one waypoint"
             )
-        names = [p.name for p in self.params]
+        names = [p.label for p in self.params]
         if len(set(names)) != len(names):
             raise ValueError(f"duplicate waypoint names: {names}")
         if self.params[-1].path.blend_radius != 0.0:
@@ -66,7 +66,7 @@ class WaypointTrajectory(Msg):
         self, key: int | str
     ) -> tuple[PoseStamped, WaypointParams]:
         i = (
-            [p.name for p in self.params].index(key)
+            [p.label for p in self.params].index(key)
             if isinstance(key, str)
             else key
         )
@@ -96,10 +96,10 @@ def five_bar_pick() -> WaypointTrajectory:
             ),
         ),
         params=(
-            WaypointParams(name="start", label="start"),
+            WaypointParams(label="start", type="start"),
             WaypointParams(
-                name="approach",
                 label="approach",
+                type="approach",
                 arm=ArmParams(joint_angles=ABOVE_ITEM),
                 hand=HandParams(
                     width=OPEN_M, joint_angles=CLAW_OPEN
@@ -111,16 +111,16 @@ def five_bar_pick() -> WaypointTrajectory:
                 ),
             ),
             WaypointParams(
-                name="descend",
-                label="grasp",
+                label="descend",
+                type="grasp",
                 arm=ArmParams(joint_angles=AT_ITEM, max_speed=0.25),
                 path=PathParams(
                     shape="LIN", n_interpolation_points=4
                 ),
             ),
             WaypointParams(
-                name="close",
                 label="close",
+                type="close",
                 arm=ArmParams(sleep_sec=0.2),
                 point=PointParams().set_sync(BELT_SPEED, BELT_DIR),
                 hand=HandParams(
@@ -130,22 +130,22 @@ def five_bar_pick() -> WaypointTrajectory:
                 ),
             ),
             WaypointParams(
-                name="lift",
                 label="lift",
+                type="lift",
                 point=PointParams(sync_at_target_time=True),
                 arm=ArmParams(max_speed=0.25),
                 path=PathParams(shape="LIN"),
             ),
             WaypointParams(
-                name="release",
                 label="release",
+                type="release",
                 hand=HandParams(
                     width=OPEN_M, joint_angles=CLAW_OPEN
                 ),
             ),
             WaypointParams(
-                name="return",
-                label="ready",
+                label="return",
+                type="ready",
                 path=PathParams(shape="PTP"),
             ),
         ),
@@ -166,7 +166,7 @@ if __name__ == "__main__":
     print(
         f"{len(pick)} waypoints, {len(pick.to_path())} path poses in {pick.to_path().header.frame_id!r}"
     )
-    print("names:", " -> ".join(p.name for p in pick.params))
+    print("names:", " -> ".join(p.label for p in pick.params))
     print(
         f"close at z={pose.pose.position.z:.3f} m, synced {params.point.sync_speed} m/s along {tuple(params.point.sync_dir)}"
     )

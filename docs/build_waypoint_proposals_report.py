@@ -108,7 +108,7 @@ def figure() -> str:
         width = w.params.hand.width
         held = width if width is not None else held
         jaw = f" ({held * 1000:.0f} mm)" if held is not None else ""
-        spots.setdefault((round(p[0]), round(p[2])), []).append(f"{n} {w.name}{jaw}")
+        spots.setdefault((round(p[0]), round(p[2])), []).append(f"{n} {w.label}{jaw}")
     offsets = {"start": (8, 6), "approach": (8, 8), "descend": (8, 4), "close": (-10, -4), "lift": (-10, 4)}
     for (x, z), texts in spots.items():
         first = texts[0].split()[1]
@@ -148,7 +148,7 @@ PROPOSALS_META = {
     "A": {
         "title": "A · pairs, nested by body",
         "tag": "built on the branch",
-        "shape": "WaypointTrajectory\n    waypoints: tuple[Waypoint, ...]\n    params: WaypointTrajectoryParams  # global\nWaypoint\n    pose: PoseStamped\n    params: WaypointParams\n        name, label\n        point: PointParams\n            sync_velocity, sync_at_target_time\n        arm:  ArmParams\n            joint_angles, duration, sleep_sec, max_speed,\n            joint_limits, tol, joint_impedance\n        hand: HandParams\n            width, max_effort, joint_angles, joint_limits\n        path: PathParams\n            shape, n_interpolation_points,\n            blend_radius, n_blend_points",
+        "shape": "WaypointTrajectory\n    waypoints: tuple[Waypoint, ...]\n    params: WaypointTrajectoryParams  # global\nWaypoint\n    pose: PoseStamped\n    params: WaypointParams\n        label, type: WaypointType\n        point: PointParams\n            sync_velocity, sync_at_target_time\n        arm:  ArmParams\n            joint_angles, duration, sleep_sec, max_speed,\n            joint_limits, tol, joint_impedance\n        hand: HandParams\n            width, max_effort, joint_angles, joint_limits\n        path: PathParams\n            shape, n_interpolation_points,\n            blend_radius, n_blend_points",
         "pros": [
             "Zach's own sketch: one object per point, \"the same number of params as waypoints\".",
             "Each group answers \"what does this body part do here\": the arm, the claw, the path shape.",
@@ -378,7 +378,7 @@ figcaption {{ color:var(--muted); font-size:13px; margin-top:4px; }}
 
 <h2>What is on the branch</h2>
 <div class="grid2"><div class="box"><h4>Built (proposal A)</h4><ul>
-<li><code>src/robot_msgs/trajectory/waypoint_trajectory.py</code>: <code>PathParams</code>, <code>PointParams</code> (the sync and its helpers; on the point since 2026-12-05), <code>ArmParams</code>, <code>HandParams</code>, <code>WaypointParams</code>, <code>Waypoint</code>, <code>WaypointTrajectoryParams</code> and <code>WaypointTrajectory</code> (<code>to_path</code>, lookup by name or index, <code>labelled</code>, <code>sync_target_index</code>, <code>joint_angles</code>, <code>to_action</code>).</li>
+<li><code>src/robot_msgs/trajectory/waypoint_trajectory.py</code>: <code>PathParams</code>, <code>PointParams</code> (the sync and its helpers; on the point since 2026-12-05), <code>ArmParams</code>, <code>HandParams</code>, <code>WaypointParams</code>, <code>Waypoint</code>, <code>WaypointTrajectoryParams</code> and <code>WaypointTrajectory</code> (<code>to_path</code>, lookup by label or index, <code>of_type</code>, <code>sync_target_index</code>, <code>joint_angles</code>, <code>to_action</code>).</li>
 <li><code>src/robot_msgs/trajectory/path.py</code>: <code>Path</code> (poses in one frame, <code>positions()</code>, <code>length()</code>).</li>
 <li><code>WaypointAction.to_trajectory()</code> converts the old message to the new one. <code>to_action()</code> refuses, by name, anything the flat message cannot hold: per-waypoint joint limits, a claw angle without arm angles, or mixed stamps.</li>
 <li>Rerun and Viser draw <code>Path</code>, <code>Waypoint</code> and <code>WaypointTrajectory</code>. Every new type has a catalog example, so it gets the frozen / hash / pickle / JSON / npz contract tests.</li>
