@@ -48,6 +48,12 @@ is synchronised at `close`). Its `name` stays any string.
 
 LABELS: tuple[str, ...] = WaypointLabel.__args__  # type: ignore[attr-defined]
 
+WaypointMotion = Literal["joint", "line"]
+"""How the segment ending at a waypoint is interpolated: ``joint`` (every joint linear in one progress, a PTP move) or
+``line`` (the tool on a straight line, a LIN move): bam_msgs' ArmParams.planner ("ptp" / "lin")."""
+
+MOTIONS: tuple[str, ...] = WaypointMotion.__args__  # type: ignore[attr-defined]
+
 
 @dataclass(frozen=True, eq=False, repr=False, kw_only=True)
 class Waypoint(Msg):
@@ -65,6 +71,12 @@ class Waypoint(Msg):
       conveyor); the generator solves for when it gets there. `sync_at_target_time`: keep the
       offset the target had at the sync waypoint, without chasing it further (a lift after the
       close).
+    - What a planner resolved here, when it resolves its legs itself (so the request shows the
+      motion it will make): `joints`, the joint target (rad / m, in the action's `arm_joints` then
+      `hand_joints` order); `motion`, how the segment ending here moves (`WaypointMotion`);
+      `max_speed` (m/s), the tool's speed cap on that segment. `None` = the generator decides.
+      WHY (Zach, 2026-12-04): bam_msgs' ArmParams carried joint_angles, planner and max_vel per
+      waypoint, and "from the waypoint I can see almost exactly what the generated trajectory is".
     """
 
     name: str
@@ -79,6 +91,9 @@ class Waypoint(Msg):
     blend_points: int = 0
     target_velocity: Vector3 | None = None
     sync_at_target_time: bool = False
+    joints: tuple[float, ...] | None = None
+    motion: WaypointMotion | None = None
+    max_speed: float | None = None
 
     def __post_init__(self) -> None:
         set_field(self, "name", str(self.name))
@@ -114,3 +129,12 @@ class Waypoint(Msg):
             if not all(math.isfinite(c) for c in (v.x, v.y, v.z)):
                 raise ValueError(f"{owner}.target_velocity must be finite")
         set_field(self, "sync_at_target_time", bool(self.sync_at_target_time))
+        if self.joints is not None:
+            joints = tuple(float(q) for q in self.joints)
+            if not joints or not all(math.isfinite(q) for q in joints):
+                raise ValueError(f"{owner}.joints must be finite numbers, got {self.joints!r}")
+            set_field(self, "joints", joints)
+        if self.motion is not None and self.motion not in MOTIONS:
+            raise ValueError(f"{owner}: motion {self.motion!r} is not one of {MOTIONS}")
+        if self.max_speed is not None:
+            set_field(self, "max_speed", positive(owner, "max_speed", self.max_speed))

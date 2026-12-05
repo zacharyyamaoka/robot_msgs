@@ -137,3 +137,40 @@ def test_round_trips_keep_labels_velocities_and_nested_limits():
 def test_bad_requests_are_refused_at_construction(build, match):
     with pytest.raises((ValueError, TypeError), match=match):
         build()
+
+
+# ── what the generator resolved at each waypoint (2026-12-04) ─────────────────
+# WHY (Zach, 2026-12-04: "from the waypoint I can see almost exactly what the generated trajectory is gonna look like"): his
+# bam_msgs WaypointParams carried, per waypoint, the joint angles (ArmParams.joint_angles), PTP or LIN (ArmParams.planner) and a
+# speed cap (ArmParams.max_vel); a planner that resolves its legs to joints (the five-bar's) needs them on the message to be seen.
+
+
+def test_a_waypoint_carries_its_joint_target_motion_and_speed_cap():
+    w = Waypoint(name="descend", pose=pose(0, 0, 0), joints=(0.1, -0.2, 0.3), motion="line", max_speed=0.25)
+    assert w.joints == (0.1, -0.2, 0.3) and w.motion == "line" and w.max_speed == 0.25
+    bare = Waypoint(name="a", pose=pose(0, 0, 0))
+    assert bare.joints is None and bare.motion is None and bare.max_speed is None
+
+
+def test_joint_targets_round_trip_and_must_match_the_action_s_joints():
+    action = WaypointAction(
+        arm_joints=("j1", "j2"), hand_joints=("claw",),
+        waypoints=(Waypoint(name="a", pose=pose(0, 0, 0), joints=(0.1, 0.2, 0.3), motion="joint"),),
+    )
+    again = WaypointAction.from_dict(json.loads(json.dumps(action.to_dict())))
+    assert again == action and again["a"].joints == (0.1, 0.2, 0.3)
+    with pytest.raises(ValueError, match="joints"):
+        WaypointAction(arm_joints=("j1", "j2"), waypoints=(Waypoint(name="a", pose=pose(0, 0, 0), joints=(0.1,)),))
+
+
+@pytest.mark.parametrize(
+    ("changes", "match"),
+    [
+        ({"joints": (0.1, math.nan)}, "joints"),
+        ({"motion": "spline"}, "motion"),
+        ({"max_speed": 0.0}, "max_speed"),
+    ],
+)
+def test_bad_resolved_fields_are_refused(changes, match):
+    with pytest.raises(ValueError, match=match):
+        Waypoint(name="a", pose=pose(0, 0, 0), **changes)

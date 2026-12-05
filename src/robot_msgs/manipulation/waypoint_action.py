@@ -67,6 +67,12 @@ class WaypointAction(Msg):
         joints = self.arm_joints + self.hand_joints
         if len(set(joints)) != len(joints):
             raise ValueError(f"WaypointAction names a joint twice: {joints}")
+        if joints:
+            for waypoint in self.waypoints:
+                if waypoint.joints is not None and len(waypoint.joints) != len(joints):
+                    raise ValueError(
+                        f"waypoint {waypoint.name!r} has {len(waypoint.joints)} joints, the action's joints are {joints}"
+                    )
         for side, limits, expected in (
             ("arm", self.arm_limits, self.arm_joints),
             ("hand", self.hand_limits, self.hand_joints),
