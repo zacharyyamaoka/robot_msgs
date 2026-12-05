@@ -122,6 +122,16 @@ from robot_msgs.sensor import CameraInfo, CameraSettings, Image, Imu, JointState
 from robot_msgs.shape import MeshResource, Plane, SolidPrimitive, fit_plane
 from robot_msgs.std import ColorRGBA, DiagnosticRecord, Header, LogRecord, Metrics
 from robot_msgs.trajectory import (
+    ArmParams,
+    HandParams,
+    Path,
+    PathParams,
+    WaypointParams,
+    WaypointTrajectory,
+    WaypointTrajectoryParams,
+)
+from robot_msgs.trajectory import Waypoint as TrajectoryWaypoint
+from robot_msgs.trajectory import (
     ConditionalJointTrajectory,
     ImageTrajectory,
     ImuTrajectory,
@@ -874,6 +884,76 @@ EXAMPLES = [
                 pose=Pose.from_xyz_rpy(0.42, -0.05, 0.15, math.pi, 0.0, 0.3),
                 target_velocity=Vector3(0.1, 0.0, 0.0),
                 sync_at_target_time=True,
+            ),
+        ),
+    ),
+    Path.from_poses(
+        [Pose.from_xyz_rpy(0.3, 0.0, 0.3, math.pi, 0, 0), Pose.from_xyz_rpy(0.42, -0.05, 0.1, math.pi, 0, 0.3)],
+        frame_id="world",
+    ),
+    PathParams(motion="line", n_interpolation_points=3, blend_radius=0.02, n_blend_points=4),
+    ArmParams(
+        joint_angles=(0.1, -0.4),
+        duration=0.8,
+        sleep_sec=0.2,
+        max_speed=0.25,
+        sync_velocity=Vector3(0.1, 0.0, 0.0),
+        joint_limits=JointLimits(joint_names=("joint_1", "joint_2"), max_velocity=[1.0, 1.0]),
+    ),
+    HandParams(width=0.012, max_effort=20.0, joint_angles=(0.22,)),
+    WaypointParams(
+        name="closed_grasp",
+        label="close",
+        arm=ArmParams(sync_velocity=Vector3(0.1, 0.0, 0.0), sleep_sec=0.2),
+        hand=HandParams(width=0.012, max_effort=20.0),
+    ),
+    TrajectoryWaypoint(
+        pose=PoseStamped.from_xyz_rpy(0.42, -0.05, 0.03, math.pi, 0.0, 0.3, frame_id="world"),
+        params=WaypointParams(name="closed_grasp", label="close", hand=HandParams(width=0.012)),
+    ),
+    WaypointTrajectoryParams(
+        tool_frame="tcp_world",
+        arm_joints=("joint_1", "joint_2"),
+        hand_joints=("gripper_joint",),
+        cartesian_limits=CartesianLimits(),
+        sync_target="closed_grasp",
+    ),
+    WaypointTrajectory(
+        params=WaypointTrajectoryParams(
+            tool_frame="tcp_world",
+            start_state=JointState(name=("joint_1", "joint_2", "gripper_joint"), position=[0.0, -0.5, 0.03]),
+            arm_joints=("joint_1", "joint_2"),
+            hand_joints=("gripper_joint",),
+            arm_limits=JointLimits(joint_names=("joint_1", "joint_2"), max_velocity=[2.0, 2.0]),
+            sync_target="closed_grasp",
+        ),
+        waypoints=(
+            TrajectoryWaypoint(
+                pose=PoseStamped.from_xyz_rpy(0.3, 0.0, 0.3, math.pi, 0, 0, frame_id="world"),
+                params=WaypointParams(name="start", label="start"),
+            ),
+            TrajectoryWaypoint(
+                pose=PoseStamped.from_xyz_rpy(0.42, -0.05, 0.10, math.pi, 0.0, 0.3, frame_id="world"),
+                params=WaypointParams(
+                    name="pre_grasp",
+                    label="pre_grasp",
+                    hand=HandParams(width=0.06),
+                    path=PathParams(blend_radius=0.02, n_blend_points=4),
+                ),
+            ),
+            TrajectoryWaypoint(
+                pose=PoseStamped.from_xyz_rpy(0.42, -0.05, 0.03, math.pi, 0.0, 0.3, frame_id="world"),
+                params=WaypointParams(
+                    name="closed_grasp",
+                    label="close",
+                    arm=ArmParams(joint_angles=(0.1, -0.4), sync_velocity=Vector3(0.1, 0.0, 0.0)),
+                    hand=HandParams(width=0.012, joint_angles=(0.012,)),
+                    path=PathParams(motion="line", n_interpolation_points=3),
+                ),
+            ),
+            TrajectoryWaypoint(
+                pose=PoseStamped.from_xyz_rpy(0.42, -0.05, 0.15, math.pi, 0.0, 0.3, frame_id="world"),
+                params=WaypointParams(name="lift", label="lift", arm=ArmParams(sync_at_target_time=True)),
             ),
         ),
     ),

@@ -127,6 +127,16 @@ UNMAPPED = {
     "CartesianLimits",
     "Waypoint",
     "WaypointAction",
+    # the nested waypoint request (robot_msgs.trajectory, 2026-12-05): no ROS message either; its
+    # to_path() is a Path, and nav_msgs/Path decodes to the timed PoseTrajectory, so Path maps one
+    # way at best (a follow-up)
+    "Path",
+    "ArmParams",
+    "HandParams",
+    "PathParams",
+    "WaypointParams",
+    "WaypointTrajectoryParams",
+    "WaypointTrajectory",
     # a grasp monitor's verdict: control_msgs/GripperCommand's result has stalled / reached_goal,
     # not a held / lost / double belief with a confidence
     "GraspStatus",
@@ -215,8 +225,8 @@ def test_catalog_is_split_into_mapped_and_unmapped():
     # Clip; PEP 0001) make 122; the four conditional-trajectory types (C6) make 126; the four belt / trigger
     # types and a second HwCommandSequence (PEP 0002) make 131; GraspStatus makes 132; IKCheckResult and
     # PlanResult (0.16) make 134; GraspExpectation (0.17) makes 135; IKBranchRanking (0.18) makes 136; PlaneFit (0.19) makes 137;
-    # CompliantJointTrajectory (0.20) makes 138.
-    assert len(MAPPED) + 138 == len(EXAMPLES)
+    # CompliantJointTrajectory (0.20) makes 138; Path and the seven WaypointTrajectory types make 146.
+    assert len(MAPPED) + 146 == len(EXAMPLES)
 
 
 @pytest.mark.parametrize("msg", MAPPED, ids=lambda m: type(m).__name__)

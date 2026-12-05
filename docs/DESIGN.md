@@ -126,7 +126,7 @@ class JointState(Msg):
 | `robot_msgs.robot` | `RobotState`, `RobotConfig` — the whole robot as `components: name → message` (see *Files*) | — |
 | `robot_msgs.vision` | `BoundingBox2D`, `BoundingBox3D`, `ObjectHypothesis`, `ObjectHypothesisWithPose`, `Detection2D`, `Detection2DArray`, `Detection3D`, `Detection3DArray` | vision_msgs |
 | `robot_msgs.fiducial` | `FiducialDetection`, `FiducialPose`, `FiducialArray` (measured, per image); `FiducialMount`, `FiducialMap`, `FiducialBoard` (described); `FiducialTrack`, `FiducialTrackArray` (estimated); `marker_object_points`, `local_to_parent_covariance` (see *Fiducial markers*) | aruco_msgs, fiducial_msgs, apriltag_msgs; OpenCV `cv2.aruco` |
-| `robot_msgs.trajectory` | `Trajectory`, `TrajectoryPoint`, `JointTrajectory`, `JointTrajectoryPoint`, `PoseTrajectory`, `PoseTrajectoryPoint`, `JointLimits` (with each joint's `position_kind`), `JointLimitViolation` + `joint_limit_violations`, `concatenate`; the recorded streams (each + its point): `ServoStateTrajectory` (`from_servo_states`, `state_at`, `joint_trajectory()`), `ServoCommandTrajectory` (`from_servo_commands`, `command_at`, channel `latency`), `ImuTrajectory` (`from_imus`, `imu_at`), `WrenchTrajectory` (`from_wrenches(t, wrenches)`, `wrench_at`), `ImageTrajectory` (`from_images`, `image_at`; frames held, dtype kept) | trajectory_msgs, nav_msgs/Path; URDF `<limit>`; a stream of sensor_msgs/Imu, Image, geometry_msgs/WrenchStamped |
+| `robot_msgs.trajectory` | `Trajectory`, `TrajectoryPoint`, `JointTrajectory`, `JointTrajectoryPoint`, `PoseTrajectory`, `PoseTrajectoryPoint`, `Path` (untimed poses, nav_msgs/Path), `WaypointTrajectory` + `Waypoint` + `WaypointParams` (`ArmParams`, `HandParams`, `PathParams`) + `WaypointTrajectoryParams` (the nested waypoint request; see *WaypointTrajectory*), `JointLimits` (with each joint's `position_kind`), `JointLimitViolation` + `joint_limit_violations`, `concatenate`; the recorded streams (each + its point): `ServoStateTrajectory` (`from_servo_states`, `state_at`, `joint_trajectory()`), `ServoCommandTrajectory` (`from_servo_commands`, `command_at`, channel `latency`), `ImuTrajectory` (`from_imus`, `imu_at`), `WrenchTrajectory` (`from_wrenches(t, wrenches)`, `wrench_at`), `ImageTrajectory` (`from_images`, `image_at`; frames held, dtype kept) | trajectory_msgs, nav_msgs/Path; URDF `<limit>`; a stream of sensor_msgs/Imu, Image, geometry_msgs/WrenchStamped |
 | `robot_msgs.compare` | `compare(reference, measured)` → `Comparison` (error + `ErrorStats` per metric) for every trajectory type, single messages and point clouds, `align`, `error_stats`; also `.compare(other)` on every comparable type; the dataset nouns `Recording`, `Run`, `Dataset` → `compare_run` / `compare_dataset` → `RunComparison`, `DatasetComparison` — numpy only | control_msgs/JointTrajectoryControllerState (error sign) |
 | `robot_msgs.coverage` | `binned(points, axes, reachable)` → `CoverageResult` (% of reachable cells visited), `occupancy`, `marginal`, `bin_index` (numpy.histogramdd's bins), `signed`, `random_plan`; continuous edges or `("levels", …)` axes. Which axes, edges and reachable cells a device type has is the caller's policy (sim2real), never here | — |
 | `robot_msgs.viz` | `plot(msg)` for every type above but `MeshResource` (a file reference; matplotlib, `[viz]` extra) | — |
@@ -521,6 +521,31 @@ in robot_msgs"). Prior art: his bam_msgs `WaypointAction` and bam_traj_gen's wor
 - **Limits are the action's.** `cartesian_limits` (`CartesianLimits`, bam_traj_gen's defaults),
   `arm_limits` and `hand_limits` (`trajectory.JointLimits`, checked against `arm_joints` /
   `hand_joints`).
+
+### WaypointTrajectory — the nested successor (2026-12-05, branch `waypoint-trajectory`, Zach picks)
+
+Zach, 2026-12-05: "the key idea is waypoints in space, with associated parameters on each one", as
+"big beefy well-defined datatypes", not "a huge flat list of parameters". Three structures were
+compared (`docs/proposals/waypoint-trajectory-2026-12-05/`, each runnable with the same five-bar
+pick); A is built, in `robot_msgs.trajectory`:
+
+- `WaypointTrajectory(waypoints: tuple[Waypoint, ...], params: WaypointTrajectoryParams)`;
+  `Waypoint(pose: PoseStamped, params: WaypointParams)`; `WaypointParams(name, label, arm:
+  ArmParams, hand: HandParams, path: PathParams)`. "At a glance you see the same number of params
+  as waypoints." `WaypointTrajectoryParams` holds what the old action held once (tool frame,
+  start state, joints, limits, sync target).
+- `to_path()` is a `Path` (nav_msgs/Path: poses in order, one frame), for any pose viewer.
+- Renamed from the flat `Waypoint`: `joints` -> `arm.joint_angles` + `hand.joint_angles` (a claw's
+  angle can be known before the arm's), `interpolation_points` -> `path.n_interpolation_points`,
+  `blend_points` -> `path.n_blend_points`, `dwell` -> `arm.sleep_sec`, `target_velocity` ->
+  `arm.sync_velocity` (a `Vector3` stored; `sync_speed` / `sync_dir` / `set_sync*` to use it).
+- Per-waypoint `joint_limits` (arm and hand) may tighten the trajectory's; impedance and
+  tolerances are the next typed fields when a producer needs them.
+- `WaypointAction` stays until its consumers move; `action.to_trajectory()` and
+  `trajectory.to_action()` convert, and `to_action` names what the flat message cannot hold.
+- WHY in `robot_msgs.trajectory`, not `manipulation`: the flat `manipulation.Waypoint` keeps its
+  name and its serialised type (`manipulation/Waypoint`) while both live; Zach calls it a
+  trajectory "in spirit", and it sits beside `Path` and `PoseTrajectory`.
 
 ## IK and planning failures
 

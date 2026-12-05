@@ -77,8 +77,11 @@ from robot_msgs.trajectory import (
     ServoCommandTrajectory,
     ServoStateTrajectory,
     Trajectory,
+    WaypointTrajectory,
     WrenchTrajectory,
 )
+from robot_msgs.trajectory import Path as WaypointPath  # WHY the alias: pathlib's Path is used here too
+from robot_msgs.trajectory import Waypoint as TrajectoryWaypoint
 from robot_msgs.trajectory.trajectory import sample_fields
 from robot_msgs.vision import (
     BoundingBox2D,
@@ -2136,6 +2139,42 @@ def _(action: WaypointAction, name: str | None = None, *, recording: rr.Recordin
     for w in action.waypoints:
         p = w.pose.position
         _frame(f"{base}/{_part(w.name)}", [p.x, p.y, p.z], _xyzw(w.pose.orientation), recording)
+
+
+
+@log.register
+def _(path: WaypointPath, name: str | None = None, *, recording: rr.RecordingStream) -> None:
+    base = f"world/{_part(name or 'Path')}"
+    points = path.positions().tolist()
+    _log(recording, f"{base}/path", rr.LineStrips3D([points]), static=True)
+    _log(recording, f"{base}/points", rr.Points3D(points), static=True)
+
+
+@log.register
+def _(waypoint: TrajectoryWaypoint, name: str | None = None, *, recording: rr.RecordingStream) -> None:
+    p = waypoint.pose.pose.position
+    _frame(
+        f"world/{_part(name or waypoint.name)}",
+        [p.x, p.y, p.z],
+        _xyzw(waypoint.pose.pose.orientation),
+        recording,
+    )
+
+
+@log.register
+def _(trajectory: WaypointTrajectory, name: str | None = None, *, recording: rr.RecordingStream) -> None:
+    # WHY the same picture as a WaypointAction: to_path() plus one labelled frame per waypoint.
+    base = f"world/{_part(name or 'WaypointTrajectory')}"
+    points = trajectory.to_path().positions().tolist()
+    _log(recording, f"{base}/path", rr.LineStrips3D([points]), static=True)
+    labels = [
+        f"{i} {w.name}" + (f" [{w.label}]" if w.label and w.label != w.name else "")
+        for i, w in enumerate(trajectory.waypoints)
+    ]
+    _log(recording, f"{base}/points", rr.Points3D(points, labels=labels), static=True)
+    for w in trajectory.waypoints:
+        p, q = w.pose.pose.position, w.pose.pose.orientation
+        _frame(f"{base}/{_part(w.name)}", [p.x, p.y, p.z], _xyzw(q), recording)
 
 
 __all__ = [

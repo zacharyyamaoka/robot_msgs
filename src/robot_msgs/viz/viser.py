@@ -44,7 +44,9 @@ from robot_msgs.geometry import (
 from robot_msgs.manipulation import CollisionElement, CollisionScene, GraspPose, Waypoint, WaypointAction
 from robot_msgs.sensor import CameraInfo, Image, PointCloud
 from robot_msgs.shape import Mesh, Plane, SolidPrimitive
-from robot_msgs.trajectory import PoseTrajectory
+from robot_msgs.trajectory import Path as WaypointPath  # WHY the alias: pathlib's Path is used here too
+from robot_msgs.trajectory import PoseTrajectory, WaypointTrajectory
+from robot_msgs.trajectory import Waypoint as TrajectoryWaypoint
 from robot_msgs.vision import BoundingBox3D, Detection3D, Detection3DArray
 
 VISER_VERSION = "1.1.1"
@@ -360,6 +362,44 @@ def _(action: WaypointAction, name: str | None = None, *, server: viser.ViserSer
         _frame(server, f"{base}/{i}_{_part(w.name)}", w.pose, label=f"{i} {w.label or w.name}")
         if w.gripper_width is not None:
             _gripper(server, f"{base}/{i}_{_part(w.name)}/jaws", w.gripper_width)
+
+
+def _polyline(server: viser.ViserServer, path: str, points: np.ndarray) -> None:
+    if len(points) >= 2:
+        server.scene.add_line_segments(
+            path,
+            points=np.stack([points[:-1], points[1:]], axis=1),
+            colors=MUTED,
+            thickness=2.0,
+            thickness_units="screen",
+        )
+
+
+@log.register
+def _(path: WaypointPath, name: str | None = None, *, server: viser.ViserServer) -> None:
+    base = f"/{_part(name or 'Path')}"
+    _polyline(server, f"{base}/path", path.positions())
+    for i, pose in enumerate(path.poses):
+        _frame(server, f"{base}/{i}", pose.pose)
+
+
+@log.register
+def _(waypoint: TrajectoryWaypoint, name: str | None = None, *, server: viser.ViserServer) -> None:
+    base = f"/{_part(name or waypoint.name)}"
+    _frame(server, base, waypoint.pose.pose, label=waypoint.label or waypoint.name)
+    if waypoint.params.hand.width is not None:
+        _gripper(server, f"{base}/jaws", waypoint.params.hand.width)
+
+
+@log.register
+def _(trajectory: WaypointTrajectory, name: str | None = None, *, server: viser.ViserServer) -> None:
+    base = f"/{_part(name or 'WaypointTrajectory')}"
+    _polyline(server, f"{base}/path", trajectory.to_path().positions())
+    for i, w in enumerate(trajectory.waypoints):
+        node = f"{base}/{i}_{_part(w.name)}"
+        _frame(server, node, w.pose.pose, label=f"{i} {w.label or w.name}")
+        if w.params.hand.width is not None:
+            _gripper(server, f"{node}/jaws", w.params.hand.width)
 
 
 # ── entry points ─────────────────────────────────────────────────────────────

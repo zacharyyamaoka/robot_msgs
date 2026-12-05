@@ -1,5 +1,9 @@
 """WaypointAction — a Cartesian motion request: named waypoints the tool frame passes through.
 
+Superseded by `robot_msgs.trajectory.WaypointTrajectory` (each waypoint a pose plus nested, typed
+params); kept while its consumers move. ``action.to_trajectory()`` / ``trajectory.to_action()``
+convert losslessly.
+
 WHY one frame for every waypoint (Zach, bam_msgs waypoint_action.py, v3): "all points should be
 for the same frame ID no?" The frame is `header.frame_id`, once, so a mixed-frame plan cannot be
 written. WHY `start_state` beside the poses (same note, after MoveIt's MotionPlanRequest): you
@@ -12,6 +16,7 @@ bookkeeping, the timed trajectory) stays in the generator and comes out as a `Jo
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from robot_msgs._core import Msg, set_field
 from robot_msgs.geometry import PoseStamped
@@ -21,6 +26,9 @@ from robot_msgs.manipulation.waypoint import LABELS, Waypoint, WaypointLabel
 from robot_msgs.sensor import JointState
 from robot_msgs.std import Header
 from robot_msgs.trajectory import JointLimits
+
+if TYPE_CHECKING:
+    from robot_msgs.trajectory.waypoint_trajectory import WaypointTrajectory
 
 
 @dataclass(frozen=True, eq=False, repr=False, kw_only=True)
@@ -126,3 +134,112 @@ class WaypointAction(Msg):
             return self.index_of(self.sync_target)
         closes = [i for i, w in enumerate(self.waypoints) if w.label == "close"]
         return closes[0] if len(closes) == 1 else None
+
+    def to_trajectory(self) -> WaypointTrajectory:
+        """The same request as a `WaypointTrajectory`: each flat field moves into its nested group
+        (``dwell`` -> ``arm.sleep_sec``, ``target_velocity`` -> ``arm.sync_velocity``, ``joints`` ->
+        ``arm.joint_angles`` + ``hand.joint_angles`` split at ``len(arm_joints)``...)."""
+        # WHY here, not at the top: robot_msgs.trajectory's waypoint module imports this package.
+        from robot_msgs.trajectory.waypoint_trajectory import (
+            ArmParams,
+            HandParams,
+            PathParams,
+            WaypointParams,
+            WaypointTrajectory,
+            WaypointTrajectoryParams,
+        )
+        from robot_msgs.trajectory.waypoint_trajectory import Waypoint as NewWaypoint
+
+        n_arm = len(self.arm_joints)
+        waypoints = []
+        for w in self.waypoints:
+            arm_angles = hand_angles = None
+            if w.joints is not None:
+                arm_angles = w.joints[:n_arm] if n_arm else w.joints
+                hand_angles = (w.joints[n_arm:] or None) if n_arm else None
+            params = WaypointParams(
+                name=w.name,
+                label=w.label,
+                arm=ArmParams(
+                    joint_angles=arm_angles,
+                    duration=w.duration,
+                    sleep_sec=w.dwell,
+                    max_speed=w.max_speed,
+                    sync_velocity=w.target_velocity,
+                    sync_at_target_time=w.sync_at_target_time,
+                ),
+                hand=HandParams(
+                    width=w.gripper_width, max_effort=w.gripper_max_effort, joint_angles=hand_angles
+                ),
+                path=PathParams(
+                    motion=w.motion,
+                    n_interpolation_points=w.interpolation_points,
+                    blend_radius=w.blend_radius,
+                    n_blend_points=w.blend_points,
+                ),
+            )
+            waypoints.append(NewWaypoint(pose=PoseStamped(self.header, w.pose), params=params))
+        return WaypointTrajectory(
+            waypoints=tuple(waypoints),
+            params=WaypointTrajectoryParams(
+                tool_frame=self.tool_frame,
+                start_state=self.start_state,
+                arm_joints=self.arm_joints,
+                hand_joints=self.hand_joints,
+                cartesian_limits=self.cartesian_limits,
+                arm_limits=self.arm_limits,
+                hand_limits=self.hand_limits,
+                sync_target=self.sync_target,
+            ),
+        )
+
+
+def action_from_trajectory(trajectory: WaypointTrajectory) -> WaypointAction:
+    """`WaypointTrajectory.to_action`: the flat message, or a ValueError naming what it cannot hold."""
+    headers = {w.pose.header for w in trajectory.waypoints}
+    if len(headers) > 1:
+        raise ValueError("WaypointAction has one header; these waypoints have different stamps")
+    waypoints = []
+    for w in trajectory.waypoints:
+        arm, hand, path = w.params.arm, w.params.hand, w.params.path
+        if arm.joint_limits is not None or hand.joint_limits is not None:
+            raise ValueError(
+                f"waypoint {w.name!r} has its own joint_limits; WaypointAction cannot hold them"
+            )
+        if arm.joint_angles is None and hand.joint_angles is not None:
+            raise ValueError(
+                f"waypoint {w.name!r} has hand joint angles without arm ones; WaypointAction cannot hold them"
+            )
+        joints = None if arm.joint_angles is None else arm.joint_angles + (hand.joint_angles or ())
+        waypoints.append(
+            Waypoint(
+                name=w.name,
+                label=w.label,
+                pose=w.pose.pose,
+                gripper_width=hand.width,
+                gripper_max_effort=hand.max_effort,
+                duration=arm.duration,
+                dwell=arm.sleep_sec,
+                blend_radius=path.blend_radius,
+                interpolation_points=path.n_interpolation_points,
+                blend_points=path.n_blend_points,
+                target_velocity=arm.sync_velocity,
+                sync_at_target_time=arm.sync_at_target_time,
+                joints=joints,
+                motion=path.motion,
+                max_speed=arm.max_speed,
+            )
+        )
+    p = trajectory.params
+    return WaypointAction(
+        waypoints=tuple(waypoints),
+        tool_frame=p.tool_frame,
+        start_state=p.start_state,
+        arm_joints=p.arm_joints,
+        hand_joints=p.hand_joints,
+        cartesian_limits=p.cartesian_limits,
+        arm_limits=p.arm_limits,
+        hand_limits=p.hand_limits,
+        sync_target=p.sync_target,
+        header=trajectory.waypoints[0].pose.header,
+    )

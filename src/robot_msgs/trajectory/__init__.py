@@ -6,6 +6,10 @@ an F/T sensor (`WrenchTrajectory`) and a camera (`ImageTrajectory`). A JointStat
 `JointTrajectory.from_joint_states(states)`. A plan with triggers and decision-point branches on
 top of a plain JointTrajectory is a `ConditionalJointTrajectory` (it flattens back to a plain one); one with per-joint stiffness, damping and max_effort on
 top is a `CompliantJointTrajectory` (`nominal()` reduces it to a plain one).
+
+Before any timing: a `Path` is poses in order (nav_msgs/Path), and a `WaypointTrajectory` is the
+request a generator turns into a JointTrajectory: `Waypoint`s (a pose plus nested `WaypointParams`:
+`ArmParams`, `HandParams`, `PathParams`) and the `WaypointTrajectoryParams` that hold for all.
 """
 
 from robot_msgs.trajectory.compliant_joint_trajectory import CompliantJointTrajectory
@@ -29,6 +33,7 @@ from robot_msgs.trajectory.joint_limits import (
     PositionKind,
 )
 from robot_msgs.trajectory.joint_trajectory import JointTrajectory, JointTrajectoryPoint
+from robot_msgs.trajectory.path import Path
 from robot_msgs.trajectory.pose_trajectory import PoseTrajectory, PoseTrajectoryPoint
 from robot_msgs.trajectory.servo_command_trajectory import (
     ServoCommandTrajectory,
@@ -49,8 +54,29 @@ from robot_msgs.trajectory.trajectory import (
 )
 from robot_msgs.trajectory.wrench_trajectory import WrenchTrajectory, WrenchTrajectoryPoint
 
+# isort: split
+# WHY last: the waypoint module imports robot_msgs.manipulation, which imports JointLimits from
+# this package; everything above must already be bound when it does.
+from robot_msgs.trajectory.waypoint_trajectory import (
+    ArmParams,
+    HandParams,
+    PathParams,
+    Waypoint,
+    WaypointParams,
+    WaypointTrajectory,
+    WaypointTrajectoryParams,
+)
+
 __all__ = [
     "PHYSICAL",
+    "ArmParams",
+    "HandParams",
+    "Path",
+    "PathParams",
+    "Waypoint",
+    "WaypointParams",
+    "WaypointTrajectory",
+    "WaypointTrajectoryParams",
     "POSITION_KINDS",
     "SOFTWARE",
     "CompliantJointTrajectory",

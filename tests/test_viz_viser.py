@@ -23,7 +23,7 @@ SPATIAL = [m for m in EXAMPLES if viz_viser.supports(type(m))]
 
 def test_the_spatial_types_have_viser_views():
     names = {type(m).__name__ for m in SPATIAL}
-    for expected in ("Pose", "PointCloud", "Mesh", "PoseTrajectory", "GraspPose", "WaypointAction",
+    for expected in ("Pose", "PointCloud", "Mesh", "PoseTrajectory", "GraspPose", "WaypointAction", "Path", "WaypointTrajectory",
                      "Detection3DArray", "CameraInfo", "Wrench"):  # fmt: skip
         assert expected in names
     assert not viz_viser.supports(JointState)  # no 3-D content: plot() and Rerun show it
