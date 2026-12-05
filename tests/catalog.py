@@ -123,6 +123,8 @@ from robot_msgs.shape import MeshResource, Plane, SolidPrimitive, fit_plane
 from robot_msgs.std import ColorRGBA, DiagnosticRecord, Header, LogRecord, Metrics
 from robot_msgs.trajectory import (
     ArmParams,
+    GraspParams,
+    GraspTolerance,
     HandParams,
     Path,
     PathParams,
@@ -901,6 +903,10 @@ EXAMPLES = [
         joint_limits=JointLimits(joint_names=("joint_1", "joint_2"), max_velocity=[1.0, 1.0]),
     ),
     HandParams(width=0.012, max_effort=20.0, joint_angles=(0.22,)),
+    GraspTolerance(min_closed_width=0.006, max_closed_width=0.04),
+    GraspParams(object_width=0.025, grasp_width=0.04, max_effort=20.0,
+                tol=GraspTolerance(min_closed_width=0.006, max_closed_width=0.04), object_id="7.120/0"),
+    HandParams(width=0.04, grasp=GraspParams.for_item(0.025, object_id="7.120/0")),
     WaypointParams(
         name="closed_grasp",
         label="close",

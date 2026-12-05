@@ -32,6 +32,7 @@ from robot_msgs.manipulation.cartesian_limits import CartesianLimits
 from robot_msgs.manipulation.waypoint import LABELS, MOTIONS, WaypointLabel, WaypointMotion
 from robot_msgs.sensor import JointState
 from robot_msgs.std import Header
+from robot_msgs.trajectory.grasp_params import GraspParams
 from robot_msgs.trajectory.joint_limits import JointLimits
 from robot_msgs.trajectory.path import Path
 
@@ -182,12 +183,15 @@ class HandParams(Msg):
       hand a width cannot describe (the five-bar's crab claw, a dexterous hand); `None` = from
       `width`.
     - `joint_limits`: tighter limits for the hand on the segment ending here.
+    - `grasp`: the `GraspParams` this waypoint's close (or pre-grasp opening) is for - the item's
+      width, the open width, the effort and the held tolerance; `None` = no grasp here.
     """
 
     width: float | None = None
     max_effort: float | None = None
     joint_angles: tuple[float, ...] | None = None
     joint_limits: JointLimits | None = None
+    grasp: GraspParams | None = None
 
     def __post_init__(self) -> None:
         owner = "HandParams"
@@ -197,6 +201,8 @@ class HandParams(Msg):
         set_field(self, "joint_angles", _joint_angles(owner, self.joint_angles))
         if self.joint_limits is not None:
             expect_type(f"{owner}.joint_limits", self.joint_limits, JointLimits)
+        if self.grasp is not None:
+            expect_type(f"{owner}.grasp", self.grasp, GraspParams)
 
 
 @dataclass(frozen=True, eq=False, repr=False, kw_only=True)

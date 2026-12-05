@@ -66,8 +66,14 @@ from robot_msgs.trajectory.waypoint_trajectory import (
     WaypointTrajectory,
     WaypointTrajectoryParams,
 )
+# WHY after waypoint_trajectory: grasp_params reads manipulation._common, whose package imports this one
+from robot_msgs.trajectory.grasp_params import OPEN_MARGIN_M, GraspParams
+from robot_msgs.trajectory.grasp_tolerance import GraspTolerance
 
 __all__ = [
+    "GraspParams",
+    "GraspTolerance",
+    "OPEN_MARGIN_M",
     "PHYSICAL",
     "ArmParams",
     "HandParams",
