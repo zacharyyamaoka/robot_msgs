@@ -538,9 +538,15 @@ pick); A is built, in `robot_msgs.trajectory`:
 - Renamed from the flat `Waypoint`: `joints` -> `arm.joint_angles` + `hand.joint_angles` (a claw's
   angle can be known before the arm's), `interpolation_points` -> `path.n_interpolation_points`,
   `blend_points` -> `path.n_blend_points`, `dwell` -> `arm.sleep_sec`, `target_velocity` ->
-  `arm.sync_velocity` (a `Vector3` stored; `sync_speed` / `sync_dir` / `set_sync*` to use it).
-- Per-waypoint `joint_limits` (arm and hand) may tighten the trajectory's; impedance and
-  tolerances are the next typed fields when a producer needs them.
+  `point.sync_velocity` (a `Vector3` stored; `sync_speed` / `sync_dir` / `set_sync*` to use it),
+  `motion` ``joint`` / ``line`` -> `path.shape` ``PTP`` / ``LIN``.
+- Zach's 2026-12-05 rulings on top of A: "rename motion to shape PTP LIN"; the sync lives on
+  `WaypointParams.point` (`PointParams`), not the arm - "it's the point that is moving";
+  `ArmParams` gains `tol: PathTolerance` and `joint_impedance: JointImpedance` (ported from
+  bam_msgs); `GraspParams.approach_angle` is bam_msgs' `vertical_angle_scale` (0 = along the
+  grasp z, 1 = vertical); no start / travel / end velocities, since Ruckig solves those
+  time-optimally - add them when needed.
+- Per-waypoint `joint_limits` (arm and hand) may tighten the trajectory's.
 - `WaypointAction` stays until its consumers move; `action.to_trajectory()` and
   `trajectory.to_action()` convert, and `to_action` names what the flat message cannot hold.
 - WHY in `robot_msgs.trajectory`, not `manipulation`: the flat `manipulation.Waypoint` keeps its

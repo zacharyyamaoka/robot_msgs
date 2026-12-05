@@ -137,13 +137,16 @@ class WaypointAction(Msg):
 
     def to_trajectory(self) -> WaypointTrajectory:
         """The same request as a `WaypointTrajectory`: each flat field moves into its nested group
-        (``dwell`` -> ``arm.sleep_sec``, ``target_velocity`` -> ``arm.sync_velocity``, ``joints`` ->
+        (``dwell`` -> ``arm.sleep_sec``, ``target_velocity`` -> ``point.sync_velocity``, ``motion``
+        ``joint`` / ``line`` -> ``path.shape`` ``PTP`` / ``LIN``, ``joints`` ->
         ``arm.joint_angles`` + ``hand.joint_angles`` split at ``len(arm_joints)``...)."""
         # WHY here, not at the top: robot_msgs.trajectory's waypoint module imports this package.
         from robot_msgs.trajectory.waypoint_trajectory import (
+            SHAPE_FROM_MOTION,
             ArmParams,
             HandParams,
             PathParams,
+            PointParams,
             WaypointParams,
             WaypointTrajectory,
             WaypointTrajectoryParams,
@@ -160,19 +163,20 @@ class WaypointAction(Msg):
             params = WaypointParams(
                 name=w.name,
                 label=w.label,
+                point=PointParams(
+                    sync_velocity=w.target_velocity, sync_at_target_time=w.sync_at_target_time
+                ),
                 arm=ArmParams(
                     joint_angles=arm_angles,
                     duration=w.duration,
                     sleep_sec=w.dwell,
                     max_speed=w.max_speed,
-                    sync_velocity=w.target_velocity,
-                    sync_at_target_time=w.sync_at_target_time,
                 ),
                 hand=HandParams(
                     width=w.gripper_width, max_effort=w.gripper_max_effort, joint_angles=hand_angles
                 ),
                 path=PathParams(
-                    motion=w.motion,
+                    shape=None if w.motion is None else SHAPE_FROM_MOTION[w.motion],
                     n_interpolation_points=w.interpolation_points,
                     blend_radius=w.blend_radius,
                     n_blend_points=w.blend_points,
@@ -196,16 +200,26 @@ class WaypointAction(Msg):
 
 def action_from_trajectory(trajectory: WaypointTrajectory) -> WaypointAction:
     """`WaypointTrajectory.to_action`: the flat message, or a ValueError naming what it cannot hold."""
+    from robot_msgs.trajectory.waypoint_trajectory import MOTION_FROM_SHAPE, ArmParams
+
     headers = {w.pose.header for w in trajectory.waypoints}
     if len(headers) > 1:
         raise ValueError("WaypointAction has one header; these waypoints have different stamps")
     waypoints = []
     for w in trajectory.waypoints:
-        arm, hand, path = w.params.arm, w.params.hand, w.params.path
+        point, arm, hand, path = w.params.point, w.params.arm, w.params.hand, w.params.path
         if arm.joint_limits is not None or hand.joint_limits is not None:
             raise ValueError(
                 f"waypoint {w.name!r} has its own joint_limits; WaypointAction cannot hold them"
             )
+        defaults = ArmParams()
+        for name in ("tol", "joint_impedance"):
+            if getattr(arm, name) != getattr(defaults, name):
+                raise ValueError(
+                    f"waypoint {w.name!r} has an arm.{name}; WaypointAction cannot hold it"
+                )
+        if hand.grasp is not None:
+            raise ValueError(f"waypoint {w.name!r} has a hand.grasp; WaypointAction cannot hold it")
         if arm.joint_angles is None and hand.joint_angles is not None:
             raise ValueError(
                 f"waypoint {w.name!r} has hand joint angles without arm ones; WaypointAction cannot hold them"
@@ -223,10 +237,10 @@ def action_from_trajectory(trajectory: WaypointTrajectory) -> WaypointAction:
                 blend_radius=path.blend_radius,
                 interpolation_points=path.n_interpolation_points,
                 blend_points=path.n_blend_points,
-                target_velocity=arm.sync_velocity,
-                sync_at_target_time=arm.sync_at_target_time,
+                target_velocity=point.sync_velocity,
+                sync_at_target_time=point.sync_at_target_time,
                 joints=joints,
-                motion=path.motion,
+                motion=None if path.shape is None else MOTION_FROM_SHAPE[path.shape],
                 max_speed=arm.max_speed,
             )
         )

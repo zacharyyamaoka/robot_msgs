@@ -25,6 +25,7 @@ from robot_msgs.trajectory import (
     HandParams,
     Path,
     PathParams,
+    PointParams,
     WaypointParams,
     WaypointTrajectoryParams,
 )
@@ -104,7 +105,7 @@ def five_bar_pick() -> WaypointTrajectory:
                     width=OPEN_M, joint_angles=CLAW_OPEN
                 ),
                 path=PathParams(
-                    motion="joint",
+                    shape="PTP",
                     blend_radius=0.02,
                     n_blend_points=3,
                 ),
@@ -114,15 +115,14 @@ def five_bar_pick() -> WaypointTrajectory:
                 label="grasp",
                 arm=ArmParams(joint_angles=AT_ITEM, max_speed=0.25),
                 path=PathParams(
-                    motion="line", n_interpolation_points=4
+                    shape="LIN", n_interpolation_points=4
                 ),
             ),
             WaypointParams(
                 name="close",
                 label="close",
-                arm=ArmParams(sleep_sec=0.2).set_sync(
-                    BELT_SPEED, BELT_DIR
-                ),
+                arm=ArmParams(sleep_sec=0.2),
+                point=PointParams().set_sync(BELT_SPEED, BELT_DIR),
                 hand=HandParams(
                     width=GRASP_M,
                     max_effort=20.0,
@@ -132,10 +132,9 @@ def five_bar_pick() -> WaypointTrajectory:
             WaypointParams(
                 name="lift",
                 label="lift",
-                arm=ArmParams(
-                    sync_at_target_time=True, max_speed=0.25
-                ),
-                path=PathParams(motion="line"),
+                point=PointParams(sync_at_target_time=True),
+                arm=ArmParams(max_speed=0.25),
+                path=PathParams(shape="LIN"),
             ),
             WaypointParams(
                 name="release",
@@ -147,7 +146,7 @@ def five_bar_pick() -> WaypointTrajectory:
             WaypointParams(
                 name="return",
                 label="ready",
-                path=PathParams(motion="joint"),
+                path=PathParams(shape="PTP"),
             ),
         ),
     )
@@ -169,7 +168,7 @@ if __name__ == "__main__":
     )
     print("names:", " -> ".join(p.name for p in pick.params))
     print(
-        f"close at z={pose.pose.position.z:.3f} m, synced {params.arm.sync_speed} m/s along {tuple(params.arm.sync_dir)}"
+        f"close at z={pose.pose.position.z:.3f} m, synced {params.point.sync_speed} m/s along {tuple(params.point.sync_dir)}"
     )
     try:
         pick.replace(params=pick.params[:-1])

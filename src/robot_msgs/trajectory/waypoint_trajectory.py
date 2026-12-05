@@ -2,7 +2,8 @@
 
 WHY this shape (Zach, 2026-12-05): "the key idea is waypoints in space, with associated parameters
 on each one". One `Waypoint` is a pose plus its `WaypointParams`, so "at a glance you see the same
-number of params as waypoints"; the params nest by what they drive (`arm` / `hand` / `path`), "big
+number of params as waypoints"; the params nest by what they drive (`point` / `arm` / `hand` /
+`path`), "big
 beefy well-defined datatypes", never a huge flat list. Settings for the whole motion live once, in
 `WaypointTrajectoryParams`. ``trajectory.to_path()`` keeps only the poses (a `Path`, rviz's
 nav_msgs/Path) for viewers. bam_msgs' WaypointAction(waypoints, params, context) is the ancestor;
@@ -19,7 +20,7 @@ from __future__ import annotations
 import math
 from collections.abc import Iterator
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 from robot_msgs._core import Msg, set_field
 from robot_msgs.geometry import PoseStamped, Vector3
@@ -29,12 +30,27 @@ from robot_msgs.manipulation._common import non_negative, positive
 # WHY the submodules, not robot_msgs.manipulation: manipulation imports robot_msgs.trajectory, so
 # reaching through its package here would close an import cycle.
 from robot_msgs.manipulation.cartesian_limits import CartesianLimits
-from robot_msgs.manipulation.waypoint import LABELS, MOTIONS, WaypointLabel, WaypointMotion
+from robot_msgs.manipulation.waypoint import LABELS, WaypointLabel
 from robot_msgs.sensor import JointState
 from robot_msgs.std import Header
 from robot_msgs.trajectory.grasp_params import GraspParams
+from robot_msgs.trajectory.joint_impedance import JointImpedance
 from robot_msgs.trajectory.joint_limits import JointLimits
 from robot_msgs.trajectory.path import Path
+from robot_msgs.trajectory.path_tolerance import PathTolerance
+
+PathShape = Literal["PTP", "LIN"]
+"""How the segment ending at a waypoint is shaped: ``PTP`` (point to point: every joint linear in
+one progress) or ``LIN`` (the tool on a straight line). WHY these names (Zach, 2026-12-05): "rename
+motion to shape PTP LIN" - the industrial (KUKA / Pilz) move names; bam_msgs ArmParams.planner
+was "ptp" / "lin". The flat `manipulation.Waypoint.motion` keeps ``joint`` / ``line``
+(`SHAPE_FROM_MOTION`)."""
+
+SHAPES: tuple[str, ...] = PathShape.__args__  # type: ignore[attr-defined]
+
+#: the flat `manipulation.Waypoint.motion` value each shape was, and back
+SHAPE_FROM_MOTION: dict[str, str] = {"joint": "PTP", "line": "LIN"}
+MOTION_FROM_SHAPE: dict[str, str] = {v: k for k, v in SHAPE_FROM_MOTION.items()}
 
 
 def _joint_angles(owner: str, value: Any) -> tuple[float, ...] | None:
@@ -59,21 +75,21 @@ def _whole(owner: str, name: str, value: Any) -> int:
 class PathParams(Msg):
     """How the path is shaped on the segment ending at this waypoint, and at its corner.
 
-    - `motion`: ``"joint"`` (a PTP move: every joint linear in one progress) or ``"line"`` (the
-      tool on a straight line, a LIN move); `None` = the generator decides.
+    - `shape`: ``"PTP"`` (every joint linear in one progress) or ``"LIN"`` (the tool on a straight
+      line), `PathShape`; `None` = the generator decides.
     - `n_interpolation_points`: extra Cartesian points on the straight segment ending here.
     - `blend_radius` (m): round this corner with an arc of that radius (0 = stop at it; the last
       waypoint must be 0). `n_blend_points`: points on that arc; 1 adds one point between.
     """
 
-    motion: WaypointMotion | None = None
+    shape: PathShape | None = None
     n_interpolation_points: int = 0
     blend_radius: float = 0.0
     n_blend_points: int = 0
 
     def __post_init__(self) -> None:
-        if self.motion is not None and self.motion not in MOTIONS:
-            raise ValueError(f"PathParams.motion {self.motion!r} is not one of {MOTIONS}")
+        if self.shape is not None and self.shape not in SHAPES:
+            raise ValueError(f"PathParams.shape {self.shape!r} is not one of {SHAPES}")
         for name in ("n_interpolation_points", "n_blend_points"):
             set_field(self, name, _whole("PathParams", name, getattr(self, name)))
         set_field(
@@ -84,51 +100,32 @@ class PathParams(Msg):
 
 
 @dataclass(frozen=True, eq=False, repr=False, kw_only=True)
-class ArmParams(Msg):
-    """What the arm does on the way to this waypoint and once there.
+class PointParams(Msg):
+    """How the waypoint itself moves: still, or riding on a moving target (a conveyor).
 
-    - `joint_angles` (rad / m, `WaypointTrajectoryParams.arm_joints` order): the arm's joint target
-      here, when a planner resolved it; `None` = IK decides.
-    - `duration` (s): time to get here from the previous waypoint; `None` = the limits decide.
-      `sleep_sec` (s): wait here before moving on.
-    - `max_speed` (m/s): the tool's speed cap on the segment ending here; `None` = the action's.
-    - `sync_velocity` (m/s, the trajectory's frame): the waypoint rides on a moving target (a
-      conveyor) and the generator solves for when it gets there; `None` = a fixed pose. Read and
-      write it as a speed and a direction: `sync_speed`, `sync_dir`, `set_sync_speed`,
-      `set_sync_dir`, `set_sync`. WHY a Vector3 inside (Zach, 2026-12-05): one value is the stored
-      truth; speed + direction is the ergonomic access (bam_msgs stored sync_dir + sync_speed).
+    WHY on the point, not the arm (Zach, 2026-12-05): "the sync_speed should apply to the point,
+    not the arm... although it's the arm that will plan for the moving thing, it's the point that
+    is moving."
+
+    - `sync_velocity` (m/s, the trajectory's frame): the point's velocity; the generator solves for
+      when the arm gets there. `None` = a fixed point. Read and write it as a speed and a
+      direction: `sync_speed`, `sync_dir`, `set_sync_speed`, `set_sync_dir`, `set_sync`. WHY a
+      Vector3 inside (Zach, 2026-12-05): one value is the stored truth; speed + direction is the
+      ergonomic access (bam_msgs stored sync_dir + sync_speed).
     - `sync_at_target_time`: keep the offset the target had at the sync waypoint, without chasing
       it further (a lift after the close).
-    - `joint_limits`: tighter limits on the segment ending here (a slow, careful descent); `None`
-      = the trajectory's `arm_limits`. bam_msgs ArmParams.joint_limits.
-
-    Room to grow here, one typed field each: impedance (bam_msgs JointImpedance), tolerances
-    (PathTolerance), a Cartesian limit override.
     """
 
-    joint_angles: tuple[float, ...] | None = None
-    duration: float | None = None
-    sleep_sec: float = 0.0
-    max_speed: float | None = None
     sync_velocity: Vector3 | None = None
     sync_at_target_time: bool = False
-    joint_limits: JointLimits | None = None
 
     def __post_init__(self) -> None:
-        owner = "ArmParams"
-        set_field(self, "joint_angles", _joint_angles(owner, self.joint_angles))
-        if self.duration is not None:
-            set_field(self, "duration", positive(owner, "duration", self.duration))
-        set_field(
-            self, "sleep_sec", non_negative(owner, "sleep_sec", self.sleep_sec, allow_none=False)
-        )
-        if self.max_speed is not None:
-            set_field(self, "max_speed", positive(owner, "max_speed", self.max_speed))
         if self.sync_velocity is not None:
-            expect_type(f"{owner}.sync_velocity", self.sync_velocity, Vector3)
+            expect_type("PointParams.sync_velocity", self.sync_velocity, Vector3)
+            v = self.sync_velocity
+            if not all(math.isfinite(c) for c in (v.x, v.y, v.z)):
+                raise ValueError("PointParams.sync_velocity must be finite")
         set_field(self, "sync_at_target_time", bool(self.sync_at_target_time))
-        if self.joint_limits is not None:
-            expect_type(f"{owner}.joint_limits", self.joint_limits, JointLimits)
 
     # ── sync: a speed and a direction over the stored Vector3 ──
 
@@ -144,33 +141,78 @@ class ArmParams(Msg):
             return None
         return self.sync_velocity.normalized()
 
-    def set_sync(self, speed: float, direction: Any) -> ArmParams:
+    def set_sync(self, speed: float, direction: Any) -> PointParams:
         """A copy synced to a target moving at `speed` (m/s) along `direction` (any length).
 
         A speed of 0 clears the sync (`sync_velocity` = None)."""
-        speed = non_negative("ArmParams", "sync speed", speed, allow_none=False)
+        speed = non_negative("PointParams", "sync speed", speed, allow_none=False)
         if speed == 0.0:
             return self.replace(sync_velocity=None)
         unit = Vector3.from_array(list(direction)).normalized()
         return self.replace(sync_velocity=unit * speed)
 
-    def set_sync_speed(self, speed: float) -> ArmParams:
+    def set_sync_speed(self, speed: float) -> PointParams:
         """A copy with the sync speed changed and its direction kept."""
         if self.sync_dir is None:
             if speed == 0.0:
                 return self
             raise ValueError(
-                "ArmParams has no sync direction to keep; use set_sync(speed, direction)"
+                "PointParams has no sync direction to keep; use set_sync(speed, direction)"
             )
         return self.set_sync(speed, self.sync_dir)
 
-    def set_sync_dir(self, direction: Any) -> ArmParams:
+    def set_sync_dir(self, direction: Any) -> PointParams:
         """A copy with the sync direction changed and its speed kept.
 
         WHY it refuses at speed 0: the stored Vector3 has no direction when its length is 0."""
         if self.sync_speed == 0.0:
-            raise ValueError("ArmParams has no sync speed to keep; use set_sync(speed, direction)")
+            raise ValueError(
+                "PointParams has no sync speed to keep; use set_sync(speed, direction)"
+            )
         return self.set_sync(self.sync_speed, direction)
+
+
+@dataclass(frozen=True, eq=False, repr=False, kw_only=True)
+class ArmParams(Msg):
+    """What the arm does on the way to this waypoint and once there.
+
+    - `joint_angles` (rad / m, `WaypointTrajectoryParams.arm_joints` order): the arm's joint target
+      here, when a planner resolved it; `None` = IK decides.
+    - `duration` (s): time to get here from the previous waypoint; `None` = the limits decide.
+      `sleep_sec` (s): wait here before moving on.
+    - `max_speed` (m/s): the tool's speed cap on the segment ending here; `None` = the action's.
+    - `joint_limits`: tighter limits on the segment ending here (a slow, careful descent); `None`
+      = the trajectory's `arm_limits`. bam_msgs ArmParams.joint_limits.
+    - `tol`: `PathTolerance`, how far the arm may stray on the segment ending here and on arrival.
+    - `joint_impedance`: `JointImpedance`, the PD gain scales on that segment (soft on the close).
+
+    No start / travel / end velocities. WHY (Zach, 2026-12-05): Ruckig solves those
+    time-optimally; add them when a producer needs them. The moving target's sync is the point's,
+    not the arm's: `WaypointParams.point`.
+    """
+
+    joint_angles: tuple[float, ...] | None = None
+    duration: float | None = None
+    sleep_sec: float = 0.0
+    max_speed: float | None = None
+    joint_limits: JointLimits | None = None
+    tol: PathTolerance = field(default_factory=PathTolerance)
+    joint_impedance: JointImpedance = field(default_factory=JointImpedance)
+
+    def __post_init__(self) -> None:
+        owner = "ArmParams"
+        set_field(self, "joint_angles", _joint_angles(owner, self.joint_angles))
+        if self.duration is not None:
+            set_field(self, "duration", positive(owner, "duration", self.duration))
+        set_field(
+            self, "sleep_sec", non_negative(owner, "sleep_sec", self.sleep_sec, allow_none=False)
+        )
+        if self.max_speed is not None:
+            set_field(self, "max_speed", positive(owner, "max_speed", self.max_speed))
+        if self.joint_limits is not None:
+            expect_type(f"{owner}.joint_limits", self.joint_limits, JointLimits)
+        expect_type(f"{owner}.tol", self.tol, PathTolerance)
+        expect_type(f"{owner}.joint_impedance", self.joint_impedance, JointImpedance)
 
 
 @dataclass(frozen=True, eq=False, repr=False, kw_only=True)
@@ -211,11 +253,13 @@ class WaypointParams(Msg):
 
     - `name`: any string, unique within its trajectory; `label`: what it means (`WaypointLabel`:
       tools key on ``close``, ``ready``...).
+    - `point`: `PointParams`, how the waypoint itself moves (a target on a conveyor).
     - `arm` / `hand` / `path`: `ArmParams`, `HandParams`, `PathParams`.
     """
 
     name: str
     label: WaypointLabel | None = None
+    point: PointParams = field(default_factory=PointParams)
     arm: ArmParams = field(default_factory=ArmParams)
     hand: HandParams = field(default_factory=HandParams)
     path: PathParams = field(default_factory=PathParams)
@@ -226,6 +270,7 @@ class WaypointParams(Msg):
             raise ValueError("WaypointParams.name cannot be empty")
         if self.label is not None and self.label not in LABELS:
             raise ValueError(f"waypoint {self.name!r}: label {self.label!r} is not one of {LABELS}")
+        expect_type(f"waypoint {self.name!r}.point", self.point, PointParams)
         expect_type(f"waypoint {self.name!r}.arm", self.arm, ArmParams)
         expect_type(f"waypoint {self.name!r}.hand", self.hand, HandParams)
         expect_type(f"waypoint {self.name!r}.path", self.path, PathParams)
@@ -265,7 +310,7 @@ class WaypointTrajectoryParams(Msg):
     - `cartesian_limits`, `arm_limits`, `hand_limits`: limits for the whole motion (a waypoint's
       own `joint_limits` may only tighten them).
     - `sync_target`: the name of the waypoint a moving target is caught at, when any waypoint has a
-      `sync_velocity`; `None` = the one labelled ``close``, if there is exactly one.
+      `point.sync_velocity`; `None` = the one labelled ``close``, if there is exactly one.
     """
 
     tool_frame: str = "tcp"
@@ -338,6 +383,14 @@ class WaypointTrajectory(Msg):
                         f"waypoint {w.name!r}: {side}.joint_limits is for {limits.joint_names}, "
                         f"{side}_joints is {joints}"
                     )
+            impedance = w.params.arm.joint_impedance
+            for name in ("kp_scale", "kd_scale"):
+                scales = getattr(impedance, name)
+                if scales and p.arm_joints and len(scales) != len(p.arm_joints):
+                    raise ValueError(
+                        f"waypoint {w.name!r}: arm.joint_impedance.{name} has {len(scales)} "
+                        f"scales, arm_joints is {p.arm_joints}"
+                    )
         if p.sync_target is not None and p.sync_target not in names:
             raise ValueError(f"sync_target {p.sync_target!r} is not a waypoint: {names}")
 
@@ -387,7 +440,7 @@ class WaypointTrajectory(Msg):
     @property
     def is_sync_required(self) -> bool:
         """True when any waypoint rides on a moving target."""
-        return any(w.params.arm.sync_velocity is not None for w in self.waypoints)
+        return any(w.params.point.sync_velocity is not None for w in self.waypoints)
 
     def sync_target_index(self) -> int | None:
         """Where a moving target is caught: `params.sync_target`, else the single ``close``."""

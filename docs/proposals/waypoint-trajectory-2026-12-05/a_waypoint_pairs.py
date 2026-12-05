@@ -15,6 +15,7 @@ from robot_msgs.trajectory import (
     ArmParams,
     HandParams,
     PathParams,
+    PointParams,
     Waypoint,
     WaypointParams,
     WaypointTrajectory,
@@ -44,7 +45,7 @@ def five_bar_pick() -> WaypointTrajectory:
                         width=OPEN_M, joint_angles=CLAW_OPEN
                     ),
                     path=PathParams(
-                        motion="joint",
+                        shape="PTP",
                         blend_radius=0.02,
                         n_blend_points=3,
                     ),
@@ -59,7 +60,7 @@ def five_bar_pick() -> WaypointTrajectory:
                         joint_angles=AT_ITEM, max_speed=0.25
                     ),
                     path=PathParams(
-                        motion="line", n_interpolation_points=4
+                        shape="LIN", n_interpolation_points=4
                     ),
                 ),
             ),
@@ -68,9 +69,8 @@ def five_bar_pick() -> WaypointTrajectory:
                 WaypointParams(
                     name="close",
                     label="close",
-                    arm=ArmParams(sleep_sec=0.2).set_sync(
-                        BELT_SPEED, BELT_DIR
-                    ),
+                    arm=ArmParams(sleep_sec=0.2),
+                    point=PointParams().set_sync(BELT_SPEED, BELT_DIR),
                     hand=HandParams(
                         width=GRASP_M,
                         max_effort=20.0,
@@ -83,10 +83,9 @@ def five_bar_pick() -> WaypointTrajectory:
                 WaypointParams(
                     name="lift",
                     label="lift",
-                    arm=ArmParams(
-                        sync_at_target_time=True, max_speed=0.25
-                    ),
-                    path=PathParams(motion="line"),
+                    point=PointParams(sync_at_target_time=True),
+                    arm=ArmParams(max_speed=0.25),
+                    path=PathParams(shape="LIN"),
                 ),
             ),
             Waypoint(
@@ -104,7 +103,7 @@ def five_bar_pick() -> WaypointTrajectory:
                 WaypointParams(
                     name="return",
                     label="ready",
-                    path=PathParams(motion="joint"),
+                    path=PathParams(shape="PTP"),
                 ),
             ),
         ),
@@ -113,7 +112,7 @@ def five_bar_pick() -> WaypointTrajectory:
 
 if __name__ == "__main__":
     pick = five_bar_pick()
-    close = pick["close"].params.arm
+    close = pick["close"].params.point
     print(
         f"{len(pick)} waypoints, {len(pick.to_path())} path poses in {pick.to_path().header.frame_id!r}"
     )

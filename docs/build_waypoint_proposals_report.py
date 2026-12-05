@@ -96,7 +96,7 @@ def figure() -> str:
     for ax, (i, j, xl, yl) in zip(axes, [(0, 2, "x (mm)", "z (mm)"), (0, 1, "x (mm)", "y (mm)")]):
         ax.plot(points[:, i], points[:, j], "-", color="#94a3b8", lw=1.5, zorder=1)
         for w, p in zip(pick, points):
-            synced = w.params.arm.sync_velocity is not None
+            synced = w.params.point.sync_velocity is not None
             ax.scatter(p[i], p[j], s=90 if synced else 40, zorder=3,
                        color="#ea580c" if synced else "#2563eb", edgecolor="white", linewidth=0.8)  # fmt: skip
         ax.set_xlabel(xl)
@@ -148,7 +148,7 @@ PROPOSALS_META = {
     "A": {
         "title": "A · pairs, nested by body",
         "tag": "built on the branch",
-        "shape": "WaypointTrajectory\n    waypoints: tuple[Waypoint, ...]\n    params: WaypointTrajectoryParams  # global\nWaypoint\n    pose: PoseStamped\n    params: WaypointParams\n        name, label\n        arm:  ArmParams\n            joint_angles, duration, sleep_sec, max_speed,\n            sync_velocity, sync_at_target_time, joint_limits\n        hand: HandParams\n            width, max_effort, joint_angles, joint_limits\n        path: PathParams\n            motion, n_interpolation_points,\n            blend_radius, n_blend_points",
+        "shape": "WaypointTrajectory\n    waypoints: tuple[Waypoint, ...]\n    params: WaypointTrajectoryParams  # global\nWaypoint\n    pose: PoseStamped\n    params: WaypointParams\n        name, label\n        point: PointParams\n            sync_velocity, sync_at_target_time\n        arm:  ArmParams\n            joint_angles, duration, sleep_sec, max_speed,\n            joint_limits, tol, joint_impedance\n        hand: HandParams\n            width, max_effort, joint_angles, joint_limits\n        path: PathParams\n            shape, n_interpolation_points,\n            blend_radius, n_blend_points",
         "pros": [
             "Zach's own sketch: one object per point, \"the same number of params as waypoints\".",
             "Each group answers \"what does this body part do here\": the arm, the claw, the path shape.",
@@ -265,7 +265,7 @@ def main(out: Path) -> None:
         capture_output=True, text=True, cwd=ROOT,
     ).stdout.strip().splitlines()[-1]  # fmt: skip
 
-    a_types = strip_docstrings(source(waypoint_trajectory, "PathParams", "ArmParams", "HandParams", "WaypointParams", "Waypoint", "WaypointTrajectoryParams", "WaypointTrajectory"))
+    a_types = strip_docstrings(source(waypoint_trajectory, "PathParams", "PointParams", "ArmParams", "HandParams", "WaypointParams", "Waypoint", "WaypointTrajectoryParams", "WaypointTrajectory"))
     b_types = strip_docstrings(source(b_parallel_lists, "WaypointTrajectory"))
     c_types = strip_docstrings(source(c_by_concern, "MotionParams", "SyncParams", "BlendParams", "LimitParams", "WaypointParams", "Waypoint", "WaypointTrajectory"))
     columns = "".join(
@@ -275,12 +275,12 @@ def main(out: Path) -> None:
             proposal_column("C", c_types, inspect.getsource(c_by_concern.five_bar_pick), run("c_by_concern.py")),
         ]
     )
-    sync_demo = """arm = ArmParams().set_sync(0.1, [0, 3, 0])   # stored: sync_velocity = Vector3(0, 0.1, 0)
-arm.sync_speed        # 0.1
-arm.sync_dir          # Vector3(0, 1, 0)
-arm.set_sync_speed(0.2)       # a copy: Vector3(0, 0.2, 0)
-arm.set_sync_dir([1, 0, 0])   # a copy: Vector3(0.1, 0, 0)
-ArmParams().set_sync_dir([1, 0, 0])   # ValueError: no sync speed to keep; use set_sync(speed, direction)"""
+    sync_demo = """point = PointParams().set_sync(0.1, [0, 3, 0])   # stored: sync_velocity = Vector3(0, 0.1, 0)
+point.sync_speed        # 0.1
+point.sync_dir          # Vector3(0, 1, 0)
+point.set_sync_speed(0.2)       # a copy: Vector3(0, 0.2, 0)
+point.set_sync_dir([1, 0, 0])   # a copy: Vector3(0.1, 0, 0)
+PointParams().set_sync_dir([1, 0, 0])   # ValueError: no sync speed to keep; use set_sync(speed, direction)"""
     page = TEMPLATE.format(
         sha=sha,
         tests=html.escape(tests),
@@ -378,7 +378,7 @@ figcaption {{ color:var(--muted); font-size:13px; margin-top:4px; }}
 
 <h2>What is on the branch</h2>
 <div class="grid2"><div class="box"><h4>Built (proposal A)</h4><ul>
-<li><code>src/robot_msgs/trajectory/waypoint_trajectory.py</code>: <code>PathParams</code>, <code>ArmParams</code> (with the sync helpers), <code>HandParams</code>, <code>WaypointParams</code>, <code>Waypoint</code>, <code>WaypointTrajectoryParams</code> and <code>WaypointTrajectory</code> (<code>to_path</code>, lookup by name or index, <code>labelled</code>, <code>sync_target_index</code>, <code>joint_angles</code>, <code>to_action</code>).</li>
+<li><code>src/robot_msgs/trajectory/waypoint_trajectory.py</code>: <code>PathParams</code>, <code>PointParams</code> (the sync and its helpers; on the point since 2026-12-05), <code>ArmParams</code>, <code>HandParams</code>, <code>WaypointParams</code>, <code>Waypoint</code>, <code>WaypointTrajectoryParams</code> and <code>WaypointTrajectory</code> (<code>to_path</code>, lookup by name or index, <code>labelled</code>, <code>sync_target_index</code>, <code>joint_angles</code>, <code>to_action</code>).</li>
 <li><code>src/robot_msgs/trajectory/path.py</code>: <code>Path</code> (poses in one frame, <code>positions()</code>, <code>length()</code>).</li>
 <li><code>WaypointAction.to_trajectory()</code> converts the old message to the new one. <code>to_action()</code> refuses, by name, anything the flat message cannot hold: per-waypoint joint limits, a claw angle without arm angles, or mixed stamps.</li>
 <li>Rerun and Viser draw <code>Path</code>, <code>Waypoint</code> and <code>WaypointTrajectory</code>. Every new type has a catalog example, so it gets the frozen / hash / pickle / JSON / npz contract tests.</li>

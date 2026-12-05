@@ -135,6 +135,9 @@ UNMAPPED = {
     "HandParams",
     "GraspParams",
     "GraspTolerance",
+    "JointImpedance",
+    "PathTolerance",
+    "PointParams",
     "PathParams",
     "WaypointParams",
     "WaypointTrajectoryParams",
@@ -228,8 +231,9 @@ def test_catalog_is_split_into_mapped_and_unmapped():
     # types and a second HwCommandSequence (PEP 0002) make 131; GraspStatus makes 132; IKCheckResult and
     # PlanResult (0.16) make 134; GraspExpectation (0.17) makes 135; IKBranchRanking (0.18) makes 136; PlaneFit (0.19) makes 137;
     # CompliantJointTrajectory (0.20) makes 138; Path and the seven WaypointTrajectory types make 146;
-    # GraspTolerance, GraspParams and a HandParams carrying one make 149.
-    assert len(MAPPED) + 149 == len(EXAMPLES)
+    # GraspTolerance, GraspParams and a HandParams carrying one make 149; PointParams, PathTolerance
+    # and JointImpedance (Zach's 2026-12-05 contract changes) make 152.
+    assert len(MAPPED) + 152 == len(EXAMPLES)
 
 
 @pytest.mark.parametrize("msg", MAPPED, ids=lambda m: type(m).__name__)

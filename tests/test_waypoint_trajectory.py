@@ -1,5 +1,6 @@
 """WaypointTrajectory (proposal A, 2026-12-05): waypoints in space, each with nested typed params."""
 
+import dataclasses
 import json
 import math
 import subprocess
@@ -15,10 +16,14 @@ from robot_msgs.manipulation import WaypointAction
 from robot_msgs.std import Header
 from robot_msgs.trajectory import (
     ArmParams,
+    GraspParams,
     HandParams,
     JointLimits,
     Path,
+    JointImpedance,
     PathParams,
+    PathTolerance,
+    PointParams,
     Waypoint,
     WaypointParams,
     WaypointTrajectory,
@@ -44,7 +49,7 @@ def pick(**params) -> WaypointTrajectory:
                     name="approach",
                     label="approach",
                     hand=HandParams(width=0.055),
-                    path=PathParams(motion="joint", blend_radius=0.02, n_blend_points=1),
+                    path=PathParams(shape="PTP", blend_radius=0.02, n_blend_points=1),
                 ),
             ),
             Waypoint(
@@ -52,13 +57,14 @@ def pick(**params) -> WaypointTrajectory:
                 WaypointParams(
                     name="close",
                     label="close",
-                    arm=ArmParams(joint_angles=(0.1, -0.4), sleep_sec=0.2).set_sync(0.1, (2, 0, 0)),
+                    arm=ArmParams(joint_angles=(0.1, -0.4), sleep_sec=0.2),
+                    point=PointParams().set_sync(0.1, (2, 0, 0)),
                     hand=HandParams(width=0.029, max_effort=20.0, joint_angles=(0.22,)),
                 ),
             ),
             Waypoint(
                 at(0.4, 0.0, 0.15),
-                WaypointParams(name="lift", label="lift", arm=ArmParams(sync_at_target_time=True)),
+                WaypointParams(name="lift", label="lift", point=PointParams(sync_at_target_time=True)),
             ),
         ),
     )
@@ -117,7 +123,7 @@ def test_the_five_bar_example_is_seven_waypoints_with_one_synced():
         "release",
         "return",
     )
-    synced = [w.name for w in trajectory if w.params.arm.sync_velocity is not None]
+    synced = [w.name for w in trajectory if w.params.point.sync_velocity is not None]
     assert synced == ["close"] and trajectory.sync_target_index() == 3
     assert [w.params.hand.width for w in trajectory] == [
         None,
@@ -134,7 +140,7 @@ def test_the_five_bar_example_is_seven_waypoints_with_one_synced():
 
 
 def test_sync_speed_and_direction_over_one_stored_vector():
-    arm = ArmParams().set_sync(0.1, [0, 3, 0])
+    arm = PointParams().set_sync(0.1, [0, 3, 0])
     assert arm.sync_velocity == Vector3(0.0, 0.1, 0.0)
     assert arm.sync_speed == pytest.approx(0.1) and tuple(arm.sync_dir) == (0.0, 1.0, 0.0)
     faster = arm.set_sync_speed(0.2)
@@ -142,12 +148,12 @@ def test_sync_speed_and_direction_over_one_stored_vector():
     turned = arm.set_sync_dir([1, 0, 0])
     assert tuple(turned.sync_velocity) == pytest.approx((0.1, 0.0, 0.0))
     assert arm.set_sync(0.0, [1, 0, 0]).sync_velocity is None  # speed 0 = not synced
-    assert ArmParams().sync_speed == 0.0 and ArmParams().sync_dir is None
+    assert PointParams().sync_speed == 0.0 and PointParams().sync_dir is None
     assert arm.sync_velocity == Vector3(0.0, 0.1, 0.0)  # every setter returned a copy
     with pytest.raises(ValueError, match="set_sync"):
-        ArmParams().set_sync_dir([1, 0, 0])
+        PointParams().set_sync_dir([1, 0, 0])
     with pytest.raises(ValueError, match="set_sync"):
-        ArmParams().set_sync_speed(0.3)
+        PointParams().set_sync_speed(0.3)
 
 
 def test_sync_required_and_target():
@@ -161,6 +167,80 @@ def test_joint_angles_are_arm_then_hand():
     assert pick().joint_angles() == (None, None, (0.1, -0.4, 0.22), None)
 
 
+# ── Zach's 2026-12-05 changes: shape, the sync on the point, tolerance + impedance, approach_angle ──
+
+
+def test_path_shape_is_ptp_or_lin():
+    # WHY (Zach, 2026-12-05): "rename motion to shape PTP LIN"
+    assert PathParams(shape="PTP").shape == "PTP" and PathParams(shape="LIN").shape == "LIN"
+    assert PathParams().shape is None
+    assert "motion" not in {f.name for f in dataclasses.fields(PathParams)}
+
+
+def test_the_flat_motion_maps_to_shape_both_ways():
+    end = FlatWaypoint(name="end", pose=at(0.4, 0, 0.2).pose)
+    for motion, shape in (("joint", "PTP"), ("line", "LIN"), (None, None)):
+        flat = FlatWaypoint(name="a", pose=at(0.4, 0, 0.02).pose, motion=motion)
+        action = WaypointAction(waypoints=(flat, end))
+        trajectory = action.to_trajectory()
+        assert trajectory["a"].params.path.shape == shape
+        assert trajectory.to_action() == action
+
+
+def test_the_sync_is_on_the_point_not_the_arm():
+    # WHY (Zach, 2026-12-05): "the sync_speed should apply to the point, not the arm... it's the
+    # point that is moving"
+    arm_fields = {f.name for f in dataclasses.fields(ArmParams)}
+    assert not arm_fields & {"sync_velocity", "sync_at_target_time"}
+    assert not hasattr(ArmParams, "set_sync")
+    point = PointParams().set_sync(0.1, (1, 0, 0))
+    params = WaypointParams(name="close", point=point)
+    assert params.point.sync_speed == pytest.approx(0.1)
+    assert WaypointParams(name="a").point == PointParams()
+    trajectory = pick()
+    assert trajectory.is_sync_required
+    assert [w.name for w in trajectory if w.params.point.sync_at_target_time] == ["lift"]
+
+
+def test_arm_carries_a_path_tolerance_and_a_joint_impedance():
+    arm = ArmParams(
+        tol=PathTolerance(path_tol=0.01, goal_tol=0.001),
+        joint_impedance=JointImpedance(kp_scale=(1.0, 0.5), kd_scale=(1.0, 0.8)),
+    )
+    assert arm.tol.path_tol == 0.01 and arm.tol.goal_tol == 0.001
+    assert arm.joint_impedance.kp_scale == (1.0, 0.5)
+    assert ArmParams().tol == PathTolerance() and ArmParams().joint_impedance == JointImpedance()
+    assert PathTolerance().path_tol is None and JointImpedance().kp_scale == ()
+    # thresholds: path_tol along the segment, goal_tol on its last sample (bam TrajError's rule)
+    assert PathTolerance(path_tol=0.01, goal_tol=0.001).thresholds(3) == pytest.approx([0.01, 0.01, 0.001])
+    assert PathTolerance(path_tol=0.02).thresholds(2) == pytest.approx([0.02, 0.02])
+    assert PathTolerance(goal_tol=0.003).thresholds(2) == [None, 0.003]
+    assert JointImpedance(kp_scale=(0.5, 1.0)).kp(1) == 1.0 and JointImpedance().kp(4) == 1.0
+    trajectory = pick()
+    close = trajectory["close"]
+    stiff = close.replace(params=close.params.replace(arm=close.params.arm.replace(joint_impedance=arm.joint_impedance, tol=arm.tol)))
+    rebuilt = trajectory.replace(waypoints=(*trajectory.waypoints[:2], stiff, trajectory.waypoints[3]))
+    text = json.dumps(rebuilt.to_dict())
+    assert WaypointTrajectory.from_dict(json.loads(text)) == rebuilt
+    three = stiff.replace(params=stiff.params.replace(arm=stiff.params.arm.replace(joint_impedance=JointImpedance(kp_scale=(1, 1, 1)))))
+    with pytest.raises(ValueError, match="kp_scale has 3"):
+        trajectory.replace(waypoints=(*trajectory.waypoints[:2], three, trajectory.waypoints[3]))
+
+
+def test_no_start_travel_end_velocities():
+    # WHY (Zach, 2026-12-05): Ruckig solves those time-optimally; add them when needed
+    assert not {f.name for f in dataclasses.fields(ArmParams)} & {"start_vel", "travel_vel", "end_vel"}
+
+
+def test_grasp_approach_angle_is_zero_along_the_grasp_z_to_one_vertical():
+    assert GraspParams(object_width=0.02).approach_angle == 0.0
+    assert GraspParams(object_width=0.02, approach_angle=1.0).approach_angle == 1.0
+    assert GraspParams.for_item(0.02, approach_angle=0.5).approach_angle == 0.5
+    for bad in (-0.1, 1.5, math.nan):
+        with pytest.raises(ValueError, match="approach_angle"):
+            GraspParams(object_width=0.02, approach_angle=bad)
+
+
 # ── what it refuses ──
 
 
@@ -170,7 +250,8 @@ def test_joint_angles_are_arm_then_hand():
         (lambda: WaypointParams(name=""), "empty"),
         (lambda: WaypointParams(name="a", label="grab"), "label"),
         (lambda: PathParams(n_blend_points=1.5), "whole"),
-        (lambda: PathParams(motion="spline"), "motion"),
+        (lambda: PathParams(shape="spline"), "shape"),
+        (lambda: PathParams(shape="joint"), "shape"),
         (lambda: PathParams(blend_radius=-0.01), "blend_radius"),
         (lambda: HandParams(width=-0.01), "width"),
         (lambda: HandParams(max_effort=0.0), "max_effort"),
@@ -178,6 +259,10 @@ def test_joint_angles_are_arm_then_hand():
         (lambda: ArmParams(sleep_sec=-1.0), "sleep_sec"),
         (lambda: ArmParams(joint_angles=(math.nan,)), "joint_angles"),
         (lambda: ArmParams(max_speed=0.0), "max_speed"),
+        (lambda: PathTolerance(path_tol=-0.01), "path_tol"),
+        (lambda: PathTolerance(goal_tol=math.inf), "goal_tol"),
+        (lambda: JointImpedance(kp_scale=(-1.0,)), "kp_scale"),
+        (lambda: JointImpedance(kd_scale=(math.nan,)), "kd_scale"),
         (lambda: WaypointTrajectory(waypoints=()), "at least one"),
         (lambda: WaypointTrajectory(waypoints=pick().waypoints[:1] * 2), "duplicate"),
         (lambda: WaypointTrajectory(waypoints=pick().waypoints[:2]), "cannot be blended"),
@@ -247,7 +332,7 @@ def test_renamed_fields_land_where_the_old_ones_were():
     assert params.arm.sleep_sec == 0.3 and params.arm.max_speed == 0.2
     assert params.path.n_interpolation_points == 2 and params.path.n_blend_points == 5
     assert params.arm.joint_angles == (0.1, -0.4) and params.hand.joint_angles == (0.22,)
-    assert params.arm.sync_speed == pytest.approx(0.1)
+    assert params.point.sync_speed == pytest.approx(0.1)
 
 
 def test_to_action_refuses_what_the_flat_message_cannot_hold():
@@ -260,6 +345,22 @@ def test_to_action_refuses_what_the_flat_message_cannot_hold():
     with pytest.raises(ValueError, match="joint_limits"):
         trajectory.replace(
             waypoints=(*trajectory.waypoints[:2], slow, trajectory.waypoints[3])
+        ).to_action()
+    for arm in (
+        ArmParams(tol=PathTolerance(goal_tol=0.001)),
+        ArmParams(joint_impedance=JointImpedance(kp_scale=(0.5, 0.5))),
+    ):
+        changed = close.replace(params=close.params.replace(arm=arm))
+        with pytest.raises(ValueError, match="tol|joint_impedance"):
+            trajectory.replace(
+                waypoints=(*trajectory.waypoints[:2], changed, trajectory.waypoints[3])
+            ).to_action()
+    gripped = close.replace(
+        params=close.params.replace(hand=HandParams(grasp=GraspParams.for_item(0.025)))
+    )
+    with pytest.raises(ValueError, match="grasp"):
+        trajectory.replace(
+            waypoints=(*trajectory.waypoints[:2], gripped, trajectory.waypoints[3])
         ).to_action()
     stamped = trajectory.waypoints[0].replace(pose=at(0.3, 0.0, 0.3, stamp=1.0))
     with pytest.raises(ValueError, match="stamps"):

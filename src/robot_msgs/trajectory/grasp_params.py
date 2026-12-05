@@ -27,6 +27,10 @@ class GraspParams(Msg):
     - `max_effort` (N): the jaws' force cap while closing; `None` = the hand's default.
     - `tol`: `GraspTolerance`, the closed gap that counts as held.
     - `object_id`: what is grasped (a detection id), `""` when unknown.
+    - `approach_angle` (0..1): how the approach and retreat offsets lean. 0 = completely along the
+      grasp's z axis; 1 = completely vertical to gravity / the table surface; between blends the
+      two. Ported from bam_msgs ArmParams.vertical_angle_scale (Zach, 2026-12-05: name it
+      approach_angle, keep that meaning).
     """
 
     object_width: float
@@ -35,6 +39,7 @@ class GraspParams(Msg):
     max_effort: float | None = None
     tol: GraspTolerance = field(default_factory=GraspTolerance)
     object_id: str = ""
+    approach_angle: float = 0.0
 
     def __post_init__(self) -> None:
         owner = "GraspParams"
@@ -55,6 +60,13 @@ class GraspParams(Msg):
             set_field(self, "max_effort", positive(owner, "max_effort", self.max_effort))
         expect_type(f"{owner}.tol", self.tol, GraspTolerance)
         set_field(self, "object_id", str(self.object_id))
+        angle = float(self.approach_angle)
+        if not 0.0 <= angle <= 1.0:  # WHY this form: NaN fails it too
+            raise ValueError(
+                f"GraspParams.approach_angle must be in [0, 1] (0 = along grasp z, 1 = vertical), "
+                f"got {self.approach_angle!r}"
+            )
+        set_field(self, "approach_angle", angle)
 
     @property
     def open_width(self) -> float:

@@ -9,7 +9,7 @@ top is a `CompliantJointTrajectory` (`nominal()` reduces it to a plain one).
 
 Before any timing: a `Path` is poses in order (nav_msgs/Path), and a `WaypointTrajectory` is the
 request a generator turns into a JointTrajectory: `Waypoint`s (a pose plus nested `WaypointParams`:
-`ArmParams`, `HandParams`, `PathParams`) and the `WaypointTrajectoryParams` that hold for all.
+`PointParams`, `ArmParams`, `HandParams`, `PathParams`) and the `WaypointTrajectoryParams` that hold for all.
 """
 
 from robot_msgs.trajectory.compliant_joint_trajectory import CompliantJointTrajectory
@@ -25,6 +25,7 @@ from robot_msgs.trajectory.joint_limit_violation import (
     JointLimitViolation,
     joint_limit_violations,
 )
+from robot_msgs.trajectory.joint_impedance import JointImpedance
 from robot_msgs.trajectory.joint_limits import (
     PHYSICAL,
     POSITION_KINDS,
@@ -34,6 +35,7 @@ from robot_msgs.trajectory.joint_limits import (
 )
 from robot_msgs.trajectory.joint_trajectory import JointTrajectory, JointTrajectoryPoint
 from robot_msgs.trajectory.path import Path
+from robot_msgs.trajectory.path_tolerance import PathTolerance
 from robot_msgs.trajectory.pose_trajectory import PoseTrajectory, PoseTrajectoryPoint
 from robot_msgs.trajectory.servo_command_trajectory import (
     ServoCommandTrajectory,
@@ -58,9 +60,12 @@ from robot_msgs.trajectory.wrench_trajectory import WrenchTrajectory, WrenchTraj
 # WHY last: the waypoint module imports robot_msgs.manipulation, which imports JointLimits from
 # this package; everything above must already be bound when it does.
 from robot_msgs.trajectory.waypoint_trajectory import (
+    SHAPES,
     ArmParams,
     HandParams,
     PathParams,
+    PathShape,
+    PointParams,
     Waypoint,
     WaypointParams,
     WaypointTrajectory,
@@ -77,8 +82,13 @@ __all__ = [
     "PHYSICAL",
     "ArmParams",
     "HandParams",
+    "JointImpedance",
     "Path",
     "PathParams",
+    "PathShape",
+    "PathTolerance",
+    "PointParams",
+    "SHAPES",
     "Waypoint",
     "WaypointParams",
     "WaypointTrajectory",
