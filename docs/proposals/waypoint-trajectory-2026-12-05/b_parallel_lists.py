@@ -20,7 +20,14 @@ from robot_msgs._core import Msg, set_field
 from robot_msgs.geometry import PoseStamped
 from robot_msgs.geometry.vector3 import expect_type
 from robot_msgs.std import Header
-from robot_msgs.trajectory import ArmParams, HandParams, Path, PathParams, WaypointParams, WaypointTrajectoryParams
+from robot_msgs.trajectory import (
+    ArmParams,
+    HandParams,
+    Path,
+    PathParams,
+    WaypointParams,
+    WaypointTrajectoryParams,
+)
 
 
 @dataclass(frozen=True, eq=False, repr=False, kw_only=True)
@@ -29,16 +36,22 @@ class WaypointTrajectory(Msg):
 
     path: Path
     params: tuple[WaypointParams, ...]
-    global_params: WaypointTrajectoryParams = field(default_factory=WaypointTrajectoryParams)
+    global_params: WaypointTrajectoryParams = field(
+        default_factory=WaypointTrajectoryParams
+    )
 
     def __post_init__(self) -> None:
         expect_type("WaypointTrajectory.path", self.path, Path)
         set_field(self, "params", tuple(self.params))
         if len(self.params) != len(self.path):
             # WHY a check, not a type: two lists can drift apart; one list of pairs (A) cannot
-            raise ValueError(f"{len(self.path)} poses but {len(self.params)} params")
+            raise ValueError(
+                f"{len(self.path)} poses but {len(self.params)} params"
+            )
         if not self.params:
-            raise ValueError("WaypointTrajectory needs at least one waypoint")
+            raise ValueError(
+                "WaypointTrajectory needs at least one waypoint"
+            )
         names = [p.name for p in self.params]
         if len(set(names)) != len(names):
             raise ValueError(f"duplicate waypoint names: {names}")
@@ -48,8 +61,14 @@ class WaypointTrajectory(Msg):
     def __len__(self) -> int:
         return len(self.params)
 
-    def __getitem__(self, key: int | str) -> tuple[PoseStamped, WaypointParams]:
-        i = [p.name for p in self.params].index(key) if isinstance(key, str) else key
+    def __getitem__(
+        self, key: int | str
+    ) -> tuple[PoseStamped, WaypointParams]:
+        i = (
+            [p.name for p in self.params].index(key)
+            if isinstance(key, str)
+            else key
+        )
         return self.path.poses[i], self.params[i]
 
     def to_path(self) -> Path:
@@ -58,7 +77,11 @@ class WaypointTrajectory(Msg):
 
 def five_bar_pick() -> WaypointTrajectory:
     return WaypointTrajectory(
-        global_params=WaypointTrajectoryParams(tool_frame="grasp_centre", arm_joints=ARM_JOINTS, hand_joints=HAND_JOINTS),
+        global_params=WaypointTrajectoryParams(
+            tool_frame="grasp_centre",
+            arm_joints=ARM_JOINTS,
+            hand_joints=HAND_JOINTS,
+        ),
         path=Path(
             header=Header(frame_id=FRAME),
             poses=(
@@ -74,28 +97,58 @@ def five_bar_pick() -> WaypointTrajectory:
         params=(
             WaypointParams(name="start", label="start"),
             WaypointParams(
-                name="approach", label="approach",
+                name="approach",
+                label="approach",
                 arm=ArmParams(joint_angles=ABOVE_ITEM),
-                hand=HandParams(width=OPEN_M, joint_angles=CLAW_OPEN),
-                path=PathParams(motion="joint", blend_radius=0.02, n_blend_points=3),
+                hand=HandParams(
+                    width=OPEN_M, joint_angles=CLAW_OPEN
+                ),
+                path=PathParams(
+                    motion="joint",
+                    blend_radius=0.02,
+                    n_blend_points=3,
+                ),
             ),
             WaypointParams(
-                name="descend", label="grasp",
+                name="descend",
+                label="grasp",
                 arm=ArmParams(joint_angles=AT_ITEM, max_speed=0.25),
-                path=PathParams(motion="line", n_interpolation_points=4),
+                path=PathParams(
+                    motion="line", n_interpolation_points=4
+                ),
             ),
             WaypointParams(
-                name="close", label="close",
-                arm=ArmParams(sleep_sec=0.2).set_sync(BELT_SPEED, BELT_DIR),
-                hand=HandParams(width=GRASP_M, max_effort=20.0, joint_angles=CLAW_SHUT),
+                name="close",
+                label="close",
+                arm=ArmParams(sleep_sec=0.2).set_sync(
+                    BELT_SPEED, BELT_DIR
+                ),
+                hand=HandParams(
+                    width=GRASP_M,
+                    max_effort=20.0,
+                    joint_angles=CLAW_SHUT,
+                ),
             ),
             WaypointParams(
-                name="lift", label="lift",
-                arm=ArmParams(sync_at_target_time=True, max_speed=0.25),
+                name="lift",
+                label="lift",
+                arm=ArmParams(
+                    sync_at_target_time=True, max_speed=0.25
+                ),
                 path=PathParams(motion="line"),
             ),
-            WaypointParams(name="release", label="release", hand=HandParams(width=OPEN_M, joint_angles=CLAW_OPEN)),
-            WaypointParams(name="return", label="ready", path=PathParams(motion="joint")),
+            WaypointParams(
+                name="release",
+                label="release",
+                hand=HandParams(
+                    width=OPEN_M, joint_angles=CLAW_OPEN
+                ),
+            ),
+            WaypointParams(
+                name="return",
+                label="ready",
+                path=PathParams(motion="joint"),
+            ),
         ),
     )
 
@@ -104,11 +157,20 @@ if __name__ == "__main__":
     import json
 
     pick = five_bar_pick()
-    assert WaypointTrajectory.from_dict(json.loads(json.dumps(pick.to_dict()))) == pick
+    assert (
+        WaypointTrajectory.from_dict(
+            json.loads(json.dumps(pick.to_dict()))
+        )
+        == pick
+    )
     pose, params = pick["close"]
-    print(f"{len(pick)} waypoints, {len(pick.to_path())} path poses in {pick.to_path().header.frame_id!r}")
+    print(
+        f"{len(pick)} waypoints, {len(pick.to_path())} path poses in {pick.to_path().header.frame_id!r}"
+    )
     print("names:", " -> ".join(p.name for p in pick.params))
-    print(f"close at z={pose.pose.position.z:.3f} m, synced {params.arm.sync_speed} m/s along {tuple(params.arm.sync_dir)}")
+    print(
+        f"close at z={pose.pose.position.z:.3f} m, synced {params.arm.sync_speed} m/s along {tuple(params.arm.sync_dir)}"
+    )
     try:
         pick.replace(params=pick.params[:-1])
     except ValueError as error:

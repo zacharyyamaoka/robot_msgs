@@ -27,7 +27,18 @@ CLAW_OPEN = (0.717,)
 CLAW_SHUT = (0.219,)
 
 
-def at(x: float, y: float, z: float, roll_deg: float, pitch_deg: float, yaw_deg: float) -> PoseStamped:
+def at(
+    x: float,
+    y: float,
+    z: float,
+    roll_deg: float,
+    pitch_deg: float,
+    yaw_deg: float,
+) -> PoseStamped:
     """The grasp centre's pose in the base frame, angles in degrees."""
-    r, p, w = (math.radians(a) for a in (roll_deg, pitch_deg, yaw_deg))
-    return PoseStamped.from_xyz_rpy(x, y, z, r, p, w, frame_id=FRAME)
+    r, p, w = (
+        math.radians(a) for a in (roll_deg, pitch_deg, yaw_deg)
+    )
+    return PoseStamped.from_xyz_rpy(
+        x, y, z, r, p, w, frame_id=FRAME
+    )
