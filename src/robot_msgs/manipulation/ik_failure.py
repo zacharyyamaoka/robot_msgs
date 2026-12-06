@@ -24,14 +24,21 @@ class IKFailure(enum.StrEnum):
     | `LINKAGE_NON_CLOSURE` | the serial chain reaches, but a closed loop (a parallel linkage) cannot close in the assembly mode it is built in | none: Gosselin & Angeles 1990 (assembly modes) |
     | `NEAR_SINGULARITY` | a singularity measure is under its threshold: serial (manipulability, Jacobian condition number), parallel type I (inverse) or type II (direct) | KDL E_DEGRADED, MoveIt Servo HALT_FOR_SINGULARITY; Yoshikawa 1985, Salisbury & Craig 1982, Gosselin & Angeles 1990 |
     | `JOINT_LIMITS` | a joint (or a joint-space region) is outside its limit | cuRobo INVALID_START_STATE_JOINT_LIMITS, KDL ChainIkSolverPos_NR_JL |
+    | `TORQUE_LIMITS` | holding the pose against gravity needs more torque than a joint's limit | none as an IK code: a static check (Drake's torque constraints fail as kInfeasibleConstraints) |
     | `SELF_COLLISION` | two links of the robot touch | cuRobo INVALID_START_STATE_SELF_COLLISION |
     | `SCENE_COLLISION` | the robot touches the scene (a CollisionScene element, the floor, a keep-out) | MoveIt GOAL_IN_COLLISION, cuRobo INVALID_START_STATE_WORLD_COLLISION |
+    | `COLLISION` | the robot is in collision, and the checker does not say with what (self or scene) | MoveIt GOAL_IN_COLLISION |
     | `CONSTRAINT_VIOLATED` | an extra task constraint fails (orientation tolerance, a path constraint) | MoveIt GOAL_CONSTRAINTS_VIOLATED, Drake kInfeasibleConstraints |
     | `NO_CONVERGENCE` | an iterative solver stopped short (iteration cap, residual) | KDL E_NO_CONVERGE / E_MAX_ITERATIONS_EXCEEDED, Drake kIterationLimit |
+    | `FK_MISMATCH` | the solver said OK, but FK of its joints does not land back on the target (the round trip) | none as a code: MoveIt's kinematics plugins re-run FK to validate and report NO_IK_SOLUTION |
     | `TIMED_OUT` | the solver ran out of wall-clock time | MoveIt TIMED_OUT, TRAC-IK's timeout |
     | `NUMERICAL_ERROR` | NaN, a failed SVD, a degenerate frame | KDL E_UNDEFINED / E_SVD_FAILED, Drake kSolverSpecificError |
     | `INVALID_INPUT` | the request itself is malformed (sizes, unknown joint or link, NaN target) | KDL E_SIZE_MISMATCH, Drake kInvalidInput, MoveIt INVALID_GROUP_NAME / INVALID_LINK_NAME |
     | `FAILURE` | unclassified | MoveIt FAILURE, OMPL UNKNOWN |
+
+    WHY `TORQUE_LIMITS`, `COLLISION` and `FK_MISMATCH` (0.23, Zach 2026-12-06: "use the standard set of enum
+    types, defined in robot_msgs - don't hand-roll"): robot_reach re-checks every IK claim and reports these three;
+    they are members here so its storage codes alias this enum 1:1 instead of keeping a second vocabulary.
 
     WHY its own enum (Zach, 2026-12-01: "shouldn't we already have the IK enum that tells me what
     these different types of failures are?"): an IK that returns every branch labels each with the
@@ -42,10 +49,13 @@ class IKFailure(enum.StrEnum):
     LINKAGE_NON_CLOSURE = "linkage_non_closure"
     NEAR_SINGULARITY = "near_singularity"
     JOINT_LIMITS = "joint_limits"
+    TORQUE_LIMITS = "torque_limits"
     SELF_COLLISION = "self_collision"
     SCENE_COLLISION = "scene_collision"
+    COLLISION = "collision"
     CONSTRAINT_VIOLATED = "constraint_violated"
     NO_CONVERGENCE = "no_convergence"
+    FK_MISMATCH = "fk_mismatch"
     TIMED_OUT = "timed_out"
     NUMERICAL_ERROR = "numerical_error"
     INVALID_INPUT = "invalid_input"
@@ -101,6 +111,12 @@ _IK_DOC: dict[IKFailure, tuple[str, str, str]] = {
         "Every joint inside its limits (and any joint-space region the robot must stay in). "
         "Joints: the offenders. Margin: the nearest bound's distance (negative outside).",
     ),
+    IKFailure.TORQUE_LIMITS: (
+        "Torque limits",
+        "limits",
+        "Holding the pose against gravity (static torque) stays inside every joint's torque limit. "
+        "Joints: the offenders. Margin: the smallest headroom (N·m, negative over).",
+    ),
     IKFailure.SELF_COLLISION: (
         "Self-collision",
         "collision",
@@ -113,6 +129,12 @@ _IK_DOC: dict[IKFailure, tuple[str, str, str]] = {
         "The robot clears everything in the scene by its margin (CollisionScene elements, the "
         "floor, keep-outs). Pairs: robot link / scene element.",
     ),
+    IKFailure.COLLISION: (
+        "Collision",
+        "collision",
+        "The robot touches something, and the checker does not say whether it is itself or the "
+        "scene (a plain bool collision check). Prefer SELF_COLLISION / SCENE_COLLISION when known.",
+    ),
     IKFailure.CONSTRAINT_VIOLATED: (
         "Constraints",
         "constraint",
@@ -122,6 +144,12 @@ _IK_DOC: dict[IKFailure, tuple[str, str, str]] = {
         "Converged",
         "solver",
         "An iterative solver reached its tolerance before its iteration cap.",
+    ),
+    IKFailure.FK_MISMATCH: (
+        "FK round trip",
+        "solver",
+        "Forward kinematics of the solver's joints lands back on the target within tolerance: a "
+        "solver that says OK at the wrong pose is not believed. Margin: the position error (m).",
     ),
     IKFailure.TIMED_OUT: (
         "Time budget",
@@ -144,6 +172,7 @@ _IK_DOC: dict[IKFailure, tuple[str, str, str]] = {
 _IK_MOVEIT: dict[IKFailure, tuple[str, int]] = {
     IKFailure.SCENE_COLLISION: ("GOAL_IN_COLLISION", -12),
     IKFailure.SELF_COLLISION: ("GOAL_IN_COLLISION", -12),
+    IKFailure.COLLISION: ("GOAL_IN_COLLISION", -12),
     IKFailure.CONSTRAINT_VIOLATED: ("GOAL_CONSTRAINTS_VIOLATED", -14),
     IKFailure.TIMED_OUT: ("TIMED_OUT", -6),
     IKFailure.INVALID_INPUT: ("INVALID_ROBOT_STATE", -17),
