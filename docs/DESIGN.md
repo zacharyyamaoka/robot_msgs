@@ -577,11 +577,18 @@ are? ... we want the planner to also have an enum ... That should be a robot mes
 | linkage_non_closure | - | - | - | - | - |
 | near_singularity | Servo HALT_FOR_SINGULARITY | - | - | - | E_DEGRADED, E_SVD_FAILED |
 | joint_limits | START_STATE_INVALID | INVALID_START_STATE_JOINT_LIMITS | - | kInfeasibleConstraints | (NR_JL clamps) |
+| torque_limits | - | - | - | kInfeasibleConstraints (torque constraints) | - |
 | self_collision | GOAL_IN_COLLISION | INVALID_START_STATE_SELF_COLLISION | - | - | - |
 | scene_collision | GOAL_IN_COLLISION | INVALID_START_STATE_WORLD_COLLISION | - | - | - |
+| collision (side unknown) | GOAL_IN_COLLISION | - | - | - | - |
 | no_convergence | - | TRAJOPT_FAIL | - | kIterationLimit | E_MAX_ITERATIONS_EXCEEDED |
+| fk_mismatch | (kinematics plugins re-run FK, report NO_IK_SOLUTION) | - | - | - | - |
 | timed_out | TIMED_OUT | - | TIMEOUT | - | - |
 | invalid_input | INVALID_GROUP_NAME ... | INVALID_QUERY | UNRECOGNIZED_GOAL_TYPE | kInvalidInput | E_SIZE_MISMATCH |
+
+`torque_limits`, `collision` and `fk_mismatch` (0.23) are the reasons robot_reach's re-check reports
+(static torque, a plain bool collision adapter, the FK round trip); its int8 storage codes alias these
+members 1:1 (Zach, 2026-12-06: "use the standard set of enum types, defined in robot_msgs").
 
 Nobody else names linkage non-closure or a singularity as an IK failure: a parallel linkage
 cannot change assembly mode (Gosselin & Angeles 1990, "Singularity analysis of closed-loop

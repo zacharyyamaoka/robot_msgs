@@ -138,3 +138,14 @@ def test_plan_result_success_and_failure():
         PlanResult(planning_time=-1.0)
     with pytest.raises(TypeError):
         PlanResult(ik=("joint_limits",))
+
+
+def test_reach_analysis_failures_are_standard_members():
+    """robot_reach re-checks every IK claim and reports why a branch fails; each reason is a member here
+    (0.23), so its int8 storage codes alias these names 1:1 instead of hand-rolling a second vocabulary."""
+    assert IKFailure.COLLISION.kind == "collision"  # a collision whose side (self / scene) is not known
+    assert IKFailure.TORQUE_LIMITS.kind == "limits"  # static holding torque over a joint's limit
+    assert IKFailure.FK_MISMATCH.kind == "solver"  # FK of the solver's answer misses the target
+    assert IKFailure.COLLISION.moveit == ("GOAL_IN_COLLISION", -12)
+    for name in ("collision", "torque_limits", "fk_mismatch"):
+        assert name in IK_FAILURES
