@@ -77,3 +77,40 @@ def test_numpy_scalars_are_spelled_like_python_numbers():
     np = pytest.importorskip("numpy")
     record = LogRecord.event("rezero", path="x", joint=np.int64(14), deg=np.float64(-169.85))
     assert record.args == {"joint": "14", "deg": "-169.85"}
+
+
+@pytest.mark.parametrize("code", ["a.b\n", "a.1b", "a.b\n\n", "a.", "jtc.9x"])
+def test_a_trailing_newline_or_digit_led_segment_is_refused(code):
+    with pytest.raises(ValueError):
+        LogRecord.event(code, path="x")
+
+
+def test_reusing_a_header_does_not_leak_its_old_event_args():
+    first = LogRecord.event("rezero", path="x", header=STAMP, joint=14, deg=1.5)
+    second = LogRecord.event("jtc.collision", path="x", header=first.header, joint="W2")
+    assert second.code == "jtc.collision" and second.args == {"joint": "W2"}
+    assert second.header.meta["origin"] == "rig"
+
+
+@pytest.mark.parametrize("name", ["", "a.b", "1x", "has space", "a-b"])
+def test_a_bad_arg_name_is_refused(name):
+    with pytest.raises(ValueError, match="arg name"):
+        event_meta("rezero", {name: 1})
+
+
+@pytest.mark.parametrize("name", ["code", "message", "path", "tick", "level", "header"])
+def test_a_reserved_arg_name_goes_through_event_meta_not_kwargs(name):
+    # as a keyword it is LogRecord.event's own parameter (see the docstring), so the arg is passed via event_meta
+    meta = event_meta("rezero", {name: 1})
+    record = LogRecord(header=STAMP.replace(meta=meta), path="x", tick=0, level=logging.INFO, message="rezero")
+    assert record.code == "rezero" and record.args == {name: "1"}
+
+
+def test_an_event_that_would_overflow_the_32_entry_meta_map_is_refused():
+    args = {f"a{i}": i for i in range(31)}
+    LogRecord.event("rezero", path="x", header=Header(stamp=1.0), **args)  # 1 code + 31 args = 32: fits
+    with pytest.raises(ValueError, match="32"):
+        LogRecord.event("rezero", path="x", header=Header(stamp=1.0), **args, a31=1)
+    crowded = Header(stamp=1.0, meta={f"k{i}": "v" for i in range(10)})
+    with pytest.raises(ValueError, match="32"):
+        LogRecord.event("rezero", path="x", header=crowded, **{f"a{i}": 1 for i in range(23)})

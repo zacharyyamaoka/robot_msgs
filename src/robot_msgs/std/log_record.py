@@ -26,8 +26,12 @@ from robot_msgs.std.header import Header
 EVENT_CODE_KEY = "event.code"
 EVENT_ARG_PREFIX = "event.arg."
 
-# lowercase, dotted, snake_case parts: "rezero", "jtc.collision", "procedure.fail", "bt.node_failure"
-EVENT_CODE = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$")
+# lowercase, dotted, snake_case parts, each starting with a letter: "rezero", "jtc.collision", "bt.node_failure".
+# WHY fullmatch and no ^/$: `$` also matches before a trailing newline, so "a.b\n" slipped through.
+EVENT_CODE = re.compile(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*")
+EVENT_ARG_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+# like_keras caps a map field (header.meta) at 32 entries; an event's code + args + the producer's meta must fit.
+MAX_META_ENTRIES = 32
 
 
 def spell_arg(name: str, value: Any) -> str:
@@ -49,13 +53,18 @@ def spell_arg(name: str, value: Any) -> str:
 
 
 def event_meta(code: str, args: Mapping[str, Any] | None = None) -> dict[str, str]:
-    """The header.meta entries that make a log record an event: the code and each arg, spelled (`spell_arg`)."""
-    if not isinstance(code, str) or not EVENT_CODE.match(code):
+    """The header.meta entries that make a log record an event: the code and each arg, spelled (`spell_arg`).
+
+    Arg names are identifiers (no dots, not empty). `LogRecord.event` takes args as keywords, so the names ``code``,
+    ``message``, ``path``, ``tick``, ``level`` and ``header`` are its own parameters there; to carry an arg with one
+    of those names build the record directly: ``LogRecord(header=header.replace(meta=event_meta(code, {"path":
+    "a/b"})), path=..., tick=..., level=..., message=...)``."""
+    if not isinstance(code, str) or not EVENT_CODE.fullmatch(code):
         raise ValueError(f"event code must be lowercase and dotted, e.g. 'jtc.collision', got {code!r}")
     meta = {EVENT_CODE_KEY: code}
     for name, value in (args or {}).items():
-        if not isinstance(name, str) or not name:
-            raise ValueError(f"event arg names are non-empty strings, got {name!r}")
+        if not isinstance(name, str) or not EVENT_ARG_NAME.fullmatch(name):
+            raise ValueError(f"event arg name must be an identifier (letters, digits, underscore; no dots), got {name!r}")
         meta[EVENT_ARG_PREFIX + name] = spell_arg(name, value)
     return meta
 
@@ -109,7 +118,12 @@ class LogRecord(Msg):
         """A coded event: ``LogRecord.event("rezero", "J14 re-zeroed at -169.85 deg", path="rig.arm", joint=14,
         deg=-169.85)``. `header` defaults to now; its own meta is kept beside the event's entries."""
         header = header or Header.now()
-        meta = {**header.meta, **event_meta(code, args)}
+        # WHY drop old event.* keys: a header reused from an earlier event would otherwise leak its stale args
+        kept = {key: value for key, value in header.meta.items() if not key.startswith("event.")}
+        meta = {**kept, **event_meta(code, args)}
+        if len(meta) > MAX_META_ENTRIES:
+            raise ValueError(f"event {code!r} needs {len(meta)} header.meta entries ({len(kept)} of the producer's, 1 code, "
+                             f"{len(meta) - len(kept) - 1} args) but a map holds at most {MAX_META_ENTRIES}: send fewer args")
         return cls(header=header.replace(meta=meta), path=path, tick=tick, level=level, message=message or code)
 
     @property
