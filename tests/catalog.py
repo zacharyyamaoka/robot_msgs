@@ -5,7 +5,7 @@ import math
 
 import numpy as np
 
-from robot_msgs.behavior import BTState
+from robot_msgs.behavior import BTBlackboard, BTState, BTStatusChange
 from robot_msgs.compare import (
     Dataset,
     JointTolerance,
@@ -376,6 +376,14 @@ BT_STATE = BTState(
     clock_s=12.5,
     header=HEADER,
 )  # fmt: skip
+BT_STATUS_CHANGE = BTStatusChange(
+    tree_id="Bringup", tick=42, node="WarmUp", path="Bringup/Sequence/WarmUp", kind="action",
+    status="RUNNING", previous_status="IDLE", header=HEADER,
+)
+BT_BLACKBOARD = BTBlackboard.of(
+    {"homed": True, "bins": ["paper", "plastic"], "limits": {"speed": 0.5, "tool": None}},
+    tree_id="Bringup", tick=42, header=HEADER,
+)
 
 DATA_WINDOW = Window(before_s=5.0, after_s=2.0)
 DATA_TRIGGER = Trigger(
@@ -397,6 +405,8 @@ DATA_POLICY = RecordingPolicy(
 
 EXAMPLES = [
     BT_STATE,
+    BT_STATUS_CHANGE,
+    BT_BLACKBOARD,
     DATA_POLICY.channels[0],
     DATA_POLICY.always,
     DATA_POLICY.ring,
