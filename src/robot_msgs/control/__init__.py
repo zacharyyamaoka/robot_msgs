@@ -49,6 +49,28 @@ from robot_msgs.control.hardware_interface import (
 )
 
 # isort: split
+# WHY after HardwareInterface: hardware component contract v1 (hwc/1, PEP 0003) - the folder, its types, the live stream and
+# the verbs; hardware_description reads robot.RobotConfig lazily, verbs act through a HardwareInterface.
+from robot_msgs.control.part_use import PART_ROLES, PartUse
+from robot_msgs.control.component_spec import COMPONENT_KINDS, ComponentSpec
+from robot_msgs.control.hardware_description import HardwareDescription
+from robot_msgs.control.sample import SAMPLE_CHANNELS, Sample
+from robot_msgs.control.component import CONTRACT_VERSION, STATE_UNITS, components, samples
+from robot_msgs.control import verbs
+
+_HARDWARE_FOLDER_NAMES = ("HardwareFolder", "LockMismatch", "folder_hash", "load_hardware_folder", "write_lock")
+
+
+def __getattr__(name: str):
+    # WHY lazy (PEP 562): `python -m robot_msgs.control.hardware_folder` (the folder CLI) runs that module as __main__; an
+    # eager import here would load it a second time first (runpy's "found in sys.modules" warning, two LockMismatch classes).
+    if name in _HARDWARE_FOLDER_NAMES:
+        from robot_msgs.control import hardware_folder  # noqa: PLC0415
+
+        return getattr(hardware_folder, name)
+    raise AttributeError(f"module 'robot_msgs.control' has no attribute {name!r}")
+
+# isort: split
 from robot_msgs.control import helpers
 from robot_msgs.control.controller_manager import ControllerManager, ManagerTick
 from robot_msgs.control.joint_command import (
@@ -109,6 +131,23 @@ from robot_msgs.sensor.capture import Capture
 from robot_msgs.control import recipe
 
 __all__ = [
+    "COMPONENT_KINDS",
+    "CONTRACT_VERSION",
+    "ComponentSpec",
+    "HardwareDescription",
+    "HardwareFolder",
+    "LockMismatch",
+    "PART_ROLES",
+    "PartUse",
+    "SAMPLE_CHANNELS",
+    "STATE_UNITS",
+    "Sample",
+    "components",
+    "folder_hash",
+    "load_hardware_folder",
+    "samples",
+    "verbs",
+    "write_lock",
     "CAMERA",
     "CONVEYOR",
     "DEVICE_KINDS",

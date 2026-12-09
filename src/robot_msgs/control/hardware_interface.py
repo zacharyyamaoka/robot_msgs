@@ -35,6 +35,10 @@ a script needs nothing but this.
   `LogRecord`s it emitted), and `settings()` / `configure(**values)` (describe -> validate -> set -> read back). A backend may
   answer any of them itself (a `status()`, `diagnostics()`, `settings()` or `configure()` method: device-level content such as
   a board's fault); else the interface answers from what it saw (interface-level). They never change what `read` / `write` do.
+- Hardware component contract v1 (hwc/1, PEP 0003; additive, nothing above changed): `from_hardware_folder(folder, backend)`
+  connects to a robot's hardware folder and keeps it as `.hardware`; `identity()` answers who is on the other end (a
+  backend's own `identity()` wins); `last_read_wall_s` is the host clock of the newest successful read (ServoState and Header
+  are untouched, so recorded goldens stay bit-identical); `rezero(homed)` swaps in the homed zero, data only.
 """
 
 from __future__ import annotations
@@ -167,6 +171,11 @@ class HardwareInterface:
         self.backend_config: BackendConfig | None = None
         self.config: RobotConfig | None = None
         self.parameters: Any = None
+        # hwc/1: the HardwareFolder from_hardware_folder connected to (None otherwise), and the host wall clock of the newest
+        # successful read() (None before one). WHY on the interface and not in ServoState: adding a field to the message
+        # would change every recorded golden; the receive time is the interface's knowledge, not the sample's.
+        self.hardware: Any = None
+        self.last_read_wall_s: float | None = None
         # the standard channels' bookkeeping (status / diagnostics / metrics / logs); read() / write() only count
         self._opened = time.monotonic()
         self._closed = self._configuring = False
@@ -230,6 +239,30 @@ class HardwareInterface:
         hw._log(logging.INFO, f"connected to {getattr(rd, 'name', type(rd).__name__)!r} as {config.name!r} on {backend!r}")
         return hw
 
+    @classmethod
+    def from_hardware_folder(
+        cls,
+        folder_or_path: Any,
+        backend: BackendConfig,
+        *,
+        parameters: Any = None,
+    ) -> HardwareInterface:
+        """A HardwareInterface to the robot a hardware folder describes (hwc/1, PEP 0003):
+        ``from_robot_description(folder.description(), backend, config=folder.robot_config(), parameters=parameters)``,
+        with the folder kept as `.hardware`.
+
+            hw = HardwareInterface.from_hardware_folder("/.../hardware/pendulum_can11", MujocoConfig())
+
+        `folder_or_path` is a loaded `HardwareFolder` (taken as is) or a path (loaded and verified: a stale lock refuses with
+        LockMismatch). The description stays opaque here: only the backend reads it."""
+        from robot_msgs.control.hardware_folder import HardwareFolder, load_hardware_folder  # noqa: PLC0415
+
+        folder = folder_or_path if isinstance(folder_or_path, HardwareFolder) else load_hardware_folder(folder_or_path)
+        hw = cls.from_robot_description(folder.description(), backend, config=folder.robot_config(), parameters=parameters)
+        hw.hardware = folder
+        hw._log(logging.INFO, f"hardware folder {folder.hardware.name!r} {folder.hardware.version} {folder.content_hash}")
+        return hw
+
     @property
     def joint_names(self) -> tuple[str, ...]:
         return self.joints.names
@@ -251,6 +284,7 @@ class HardwareInterface:
             self._failed("read", error)
             raise
         self._done("read", started)
+        self.last_read_wall_s = time.time()
         if not self.simulated and state.truth is not None:
             # WHY strip, not raise: the guarantee is about what a caller sees, and a real driver that copies a field
             # through must not stop the arm. The test suite pins that it is stripped.
@@ -284,6 +318,38 @@ class HardwareInterface:
         close = getattr(self.backend, "close", None)
         if callable(close):
             close()
+
+    # ------------------------------------------------------------ hwc/1 additions (PEP 0003)
+
+    def identity(self) -> dict[str, Any]:
+        """Who is on the other end: ``{"contract": "hwc/1", "robot", "bus", "joints": {name: {can_id, sign, offset_rad}},
+        "description_hash"}`` from the table and the hardware folder (``""`` without one), with the backend's own
+        `identity()` merged over it when it has one (a real board reports its ``boards``: uuid, firmware). WHY the backend
+        wins: what the board says it is outranks what the folder expected; a check compares the two."""
+        from robot_msgs.control.component import CONTRACT_VERSION  # noqa: PLC0415
+
+        buses = [bus for bus, _ in self.joints.addresses().values() if bus is not None]
+        found: dict[str, Any] = {
+            "contract": CONTRACT_VERSION,
+            "robot": self.path,
+            "bus": self.hardware.hardware.bus if self.hardware is not None else (buses[0] if buses else ""),
+            "joints": {name: {"can_id": servo.can_id, "sign": servo.sign, "offset_rad": servo.offset_rad}
+                       for name, servo in self.joints.joints.items()},
+            "description_hash": self.hardware.content_hash if self.hardware is not None else "",
+        }
+        hook = getattr(self.backend, "identity", None)
+        if callable(hook):
+            found.update(dict(hook()))
+        return found
+
+    def rezero(self, homed: Mapping[str, float]) -> None:
+        """Swap in the homed zero: the table (and the RobotConfig, when connected through one) `.with_zero(homed)`.
+
+        Data only, no backend call: the backend speaks servo keys, which a zero does not change."""
+        self.joints = self.joints.with_zero(homed)
+        if self.config is not None:
+            self.config = self.config.with_zero(homed)
+        self._log(logging.INFO, f"rezeroed {dict(homed)}")
 
     # ------------------------------------------------------------ the standard channels (like_keras CONTRACT §8)
 

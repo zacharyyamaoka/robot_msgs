@@ -1,0 +1,473 @@
+{
+  "CALIBRATION_DIR": {
+    "kind": "constant",
+    "value": "calibration"
+  },
+  "COMPONENT_KINDS": {
+    "kind": "constant",
+    "value": [
+      "revolute",
+      "prismatic"
+    ]
+  },
+  "CONTRACT_VERSION": {
+    "kind": "constant",
+    "value": "hwc/1"
+  },
+  "ComponentSpec": {
+    "bases": [
+      "builtins.object"
+    ],
+    "fields": [
+      {
+        "default": "required",
+        "init": true,
+        "name": "name",
+        "type": "str"
+      },
+      {
+        "default": "required",
+        "init": true,
+        "name": "can_id",
+        "type": "int"
+      },
+      {
+        "default": "1",
+        "init": true,
+        "name": "sign",
+        "type": "int"
+      },
+      {
+        "default": "0.0",
+        "init": true,
+        "name": "offset_rad",
+        "type": "float"
+      },
+      {
+        "default": "'revolute'",
+        "init": true,
+        "name": "kind",
+        "type": "str"
+      },
+      {
+        "default": "''",
+        "init": true,
+        "name": "frame",
+        "type": "str"
+      },
+      {
+        "default": "()",
+        "init": true,
+        "name": "parts",
+        "type": "tuple[PartUse, ...]"
+      },
+      {
+        "default": "1.0",
+        "init": true,
+        "name": "gear_ratio",
+        "type": "float"
+      },
+      {
+        "default": "None",
+        "init": true,
+        "name": "position_range",
+        "type": "tuple[float, float] | None"
+      },
+      {
+        "default": "0.0",
+        "init": true,
+        "name": "home",
+        "type": "float"
+      },
+      {
+        "default": "factory:FrozenDict",
+        "init": true,
+        "name": "identity",
+        "type": "Mapping[str, str]"
+      },
+      {
+        "default": "factory:FrozenDict",
+        "init": true,
+        "name": "sources",
+        "type": "Mapping[str, str]"
+      }
+    ],
+    "frozen": true,
+    "kind": "class",
+    "qualname": "robot_msgs.control.component_spec.ComponentSpec",
+    "signature": "(name: 'str', can_id: 'int', sign: 'int' = 1, offset_rad: 'float' = 0.0, kind: 'str' = 'revolute', frame: 'str' = '', parts: 'tuple[PartUse, ...]' = (), gear_ratio: 'float' = 1.0, position_range: 'tuple[float, float] | None' = None, home: 'float' = 0.0, identity: 'Mapping[str, str]' = <factory>, sources: 'Mapping[str, str]' = <factory>) -> None"
+  },
+  "HardwareDescription": {
+    "bases": [
+      "builtins.object"
+    ],
+    "fields": [
+      {
+        "default": "required",
+        "init": true,
+        "name": "name",
+        "type": "str"
+      },
+      {
+        "default": "required",
+        "init": true,
+        "name": "version",
+        "type": "str"
+      },
+      {
+        "default": "required",
+        "init": true,
+        "name": "bus",
+        "type": "str"
+      },
+      {
+        "default": "()",
+        "init": true,
+        "name": "components",
+        "type": "tuple[ComponentSpec, ...]"
+      },
+      {
+        "default": "factory:FrozenDict",
+        "init": true,
+        "name": "transports",
+        "type": "Mapping[str, str]"
+      },
+      {
+        "default": "factory:FrozenDict",
+        "init": true,
+        "name": "settings",
+        "type": "Mapping[str, float]"
+      },
+      {
+        "default": "factory:FrozenDict",
+        "init": true,
+        "name": "backends",
+        "type": "Mapping[str, str]"
+      },
+      {
+        "default": "()",
+        "init": true,
+        "name": "children",
+        "type": "tuple[str, ...]"
+      },
+      {
+        "default": "''",
+        "init": true,
+        "name": "frame",
+        "type": "str"
+      },
+      {
+        "default": "factory:FrozenDict",
+        "init": true,
+        "name": "sources",
+        "type": "Mapping[str, str]"
+      }
+    ],
+    "frozen": true,
+    "kind": "class",
+    "qualname": "robot_msgs.control.hardware_description.HardwareDescription",
+    "signature": "(name: 'str', version: 'str', bus: 'str', components: 'tuple[ComponentSpec, ...]' = (), transports: 'Mapping[str, str]' = <factory>, settings: 'Mapping[str, float]' = <factory>, backends: 'Mapping[str, str]' = <factory>, children: 'tuple[str, ...]' = (), frame: 'str' = '', sources: 'Mapping[str, str]' = <factory>) -> None"
+  },
+  "HardwareDescription.component": {
+    "kind": "function",
+    "qualname": "robot_msgs.control.hardware_description.HardwareDescription.component",
+    "signature": "(self, name: 'str') -> 'ComponentSpec'"
+  },
+  "HardwareDescription.robot_config": {
+    "kind": "function",
+    "qualname": "robot_msgs.control.hardware_description.HardwareDescription.robot_config",
+    "signature": "(self) -> 'RobotConfig'"
+  },
+  "HardwareFolder": {
+    "bases": [
+      "builtins.object"
+    ],
+    "fields": [
+      {
+        "default": "required",
+        "init": true,
+        "name": "path",
+        "type": "Path"
+      },
+      {
+        "default": "required",
+        "init": true,
+        "name": "hardware",
+        "type": "HardwareDescription"
+      },
+      {
+        "default": "required",
+        "init": true,
+        "name": "content_hash",
+        "type": "str"
+      },
+      {
+        "default": "()",
+        "init": true,
+        "name": "children",
+        "type": "tuple[HardwareFolder, ...]"
+      }
+    ],
+    "frozen": true,
+    "kind": "class",
+    "qualname": "robot_msgs.control.hardware_folder.HardwareFolder",
+    "signature": "(path: 'Path', hardware: 'HardwareDescription', content_hash: 'str', children: 'tuple[HardwareFolder, ...]' = ()) -> None"
+  },
+  "HardwareFolder.calibration_dir": {
+    "kind": "property",
+    "qualname": "HardwareFolder.calibration_dir",
+    "signature": "(self) -> 'Path'"
+  },
+  "HardwareFolder.description": {
+    "kind": "function",
+    "qualname": "robot_msgs.control.hardware_folder.HardwareFolder.description",
+    "signature": "(self) -> 'Any'"
+  },
+  "HardwareFolder.flat": {
+    "kind": "function",
+    "qualname": "robot_msgs.control.hardware_folder.HardwareFolder.flat",
+    "signature": "(self) -> 'HardwareDescription'"
+  },
+  "HardwareFolder.robot_config": {
+    "kind": "function",
+    "qualname": "robot_msgs.control.hardware_folder.HardwareFolder.robot_config",
+    "signature": "(self) -> 'RobotConfig'"
+  },
+  "HardwareInterface.from_hardware_folder": {
+    "kind": "function",
+    "qualname": "robot_msgs.control.hardware_interface.HardwareInterface.from_hardware_folder",
+    "signature": "(folder_or_path: 'Any', backend: 'BackendConfig', *, parameters: 'Any' = None) -> 'HardwareInterface'"
+  },
+  "HardwareInterface.identity": {
+    "kind": "function",
+    "qualname": "robot_msgs.control.hardware_interface.HardwareInterface.identity",
+    "signature": "(self) -> 'dict[str, Any]'"
+  },
+  "HardwareInterface.rezero": {
+    "kind": "function",
+    "qualname": "robot_msgs.control.hardware_interface.HardwareInterface.rezero",
+    "signature": "(self, homed: 'Mapping[str, float]') -> 'None'"
+  },
+  "LOCK_FILE": {
+    "kind": "constant",
+    "value": "hardware.lock.json"
+  },
+  "LOCK_FORMAT": {
+    "kind": "constant",
+    "value": "hwc-lock/1"
+  },
+  "LockMismatch": {
+    "bases": [
+      "builtins.ValueError"
+    ],
+    "kind": "class",
+    "qualname": "robot_msgs.control.hardware_folder.LockMismatch"
+  },
+  "PART_ROLES": {
+    "kind": "constant",
+    "value": [
+      "driver",
+      "motor",
+      "gearbox",
+      "encoder",
+      "sensor"
+    ]
+  },
+  "PartUse": {
+    "bases": [
+      "builtins.object"
+    ],
+    "fields": [
+      {
+        "default": "required",
+        "init": true,
+        "name": "part_id",
+        "type": "str"
+      },
+      {
+        "default": "required",
+        "init": true,
+        "name": "role",
+        "type": "str"
+      },
+      {
+        "default": "''",
+        "init": true,
+        "name": "note",
+        "type": "str"
+      }
+    ],
+    "frozen": true,
+    "kind": "class",
+    "qualname": "robot_msgs.control.part_use.PartUse",
+    "signature": "(part_id: 'str', role: 'str', note: 'str' = '') -> None"
+  },
+  "SAMPLE_CHANNELS": {
+    "kind": "constant",
+    "value": [
+      "state",
+      "config",
+      "status",
+      "dx",
+      "logs",
+      "identity"
+    ]
+  },
+  "STATE_UNITS": {
+    "kind": "constant",
+    "value": {
+      "prismatic": {
+        "effort": "N",
+        "fault": "",
+        "position": "m",
+        "temperature": "\u00b0C",
+        "velocity": "m/s",
+        "voltage": "V"
+      },
+      "revolute": {
+        "effort": "N\u00b7m",
+        "fault": "",
+        "position": "rad",
+        "temperature": "\u00b0C",
+        "velocity": "rad/s",
+        "voltage": "V"
+      }
+    }
+  },
+  "Sample": {
+    "bases": [
+      "builtins.object"
+    ],
+    "fields": [
+      {
+        "default": "required",
+        "init": true,
+        "name": "component",
+        "type": "str"
+      },
+      {
+        "default": "required",
+        "init": true,
+        "name": "channel",
+        "type": "str"
+      },
+      {
+        "default": "required",
+        "init": true,
+        "name": "field",
+        "type": "str"
+      },
+      {
+        "default": "required",
+        "init": true,
+        "name": "value",
+        "type": "float | int | str"
+      },
+      {
+        "default": "required",
+        "init": true,
+        "name": "unit",
+        "type": "str"
+      },
+      {
+        "default": "required",
+        "init": true,
+        "name": "frame",
+        "type": "str"
+      },
+      {
+        "default": "required",
+        "init": true,
+        "name": "stamp",
+        "type": "float"
+      },
+      {
+        "default": "required",
+        "init": true,
+        "name": "wall_s",
+        "type": "float"
+      },
+      {
+        "default": "None",
+        "init": true,
+        "name": "low",
+        "type": "float | None"
+      },
+      {
+        "default": "None",
+        "init": true,
+        "name": "high",
+        "type": "float | None"
+      }
+    ],
+    "frozen": true,
+    "kind": "class",
+    "qualname": "robot_msgs.control.sample.Sample",
+    "signature": "(component: 'str', channel: 'str', field: 'str', value: 'float | int | str', unit: 'str', frame: 'str', stamp: 'float', wall_s: 'float', low: 'float | None' = None, high: 'float | None' = None) -> None"
+  },
+  "Sample.age_s": {
+    "kind": "function",
+    "qualname": "robot_msgs.control.sample.Sample.age_s",
+    "signature": "(self, now: 'float') -> 'float'"
+  },
+  "components": {
+    "kind": "function",
+    "qualname": "robot_msgs.control.component.components",
+    "signature": "(hw: 'Any') -> 'tuple[str, ...]'"
+  },
+  "folder_hash": {
+    "kind": "function",
+    "qualname": "robot_msgs.control.hardware_folder.folder_hash",
+    "signature": "(path: 'str | os.PathLike[str]') -> 'str'"
+  },
+  "load_hardware_folder": {
+    "kind": "function",
+    "qualname": "robot_msgs.control.hardware_folder.load_hardware_folder",
+    "signature": "(path: 'str | os.PathLike[str]', *, verify: 'bool' = True) -> 'HardwareFolder'"
+  },
+  "samples": {
+    "kind": "function",
+    "qualname": "robot_msgs.control.component.samples",
+    "signature": "(hw: 'Any', now: 'float | None' = None) -> 'tuple[Sample, ...]'"
+  },
+  "verbs.brake": {
+    "kind": "function",
+    "qualname": "robot_msgs.control.verbs.brake",
+    "signature": "(hw: 'Any', joints: 'Iterable[str] | str | None' = None) -> 'ServoCommand'"
+  },
+  "verbs.disable": {
+    "kind": "function",
+    "qualname": "robot_msgs.control.verbs.disable",
+    "signature": "(hw: 'Any', joints: 'Iterable[str] | str | None' = None) -> 'ServoCommand'"
+  },
+  "verbs.enable": {
+    "kind": "function",
+    "qualname": "robot_msgs.control.verbs.enable",
+    "signature": "(hw: 'Any', joints: 'Iterable[str] | str | None' = None) -> 'ServoCommand'"
+  },
+  "verbs.home": {
+    "kind": "function",
+    "qualname": "robot_msgs.control.verbs.home",
+    "signature": "(hw: 'Any', pose: 'Mapping[str, float] | None' = None, *, speed: 'float', routine: 'Callable[[Any], Any] | None' = None) -> 'Any'"
+  },
+  "verbs.jog": {
+    "kind": "function",
+    "qualname": "robot_msgs.control.verbs.jog",
+    "signature": "(hw: 'Any', joint: 'str', delta: 'float', *, speed: 'float') -> 'ServoState'"
+  },
+  "verbs.set_config": {
+    "kind": "function",
+    "qualname": "robot_msgs.control.verbs.set_config",
+    "signature": "(hw: 'Any', **values: 'Any') -> 'dict[str, Any]'"
+  },
+  "verbs.zero": {
+    "kind": "function",
+    "qualname": "robot_msgs.control.verbs.zero",
+    "signature": "(hw: 'Any', joint: 'str', at: 'float' = 0.0) -> 'dict[str, float]'"
+  },
+  "write_lock": {
+    "kind": "function",
+    "qualname": "robot_msgs.control.hardware_folder.write_lock",
+    "signature": "(path: 'str | os.PathLike[str]') -> 'dict[str, Any]'"
+  }
+}

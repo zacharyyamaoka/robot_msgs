@@ -1,0 +1,14 @@
+{
+  "children": [
+    {
+      "content_hash": "sha256:896c71857c32ff00054b33049655a4d37c59a8dc43f61bdfb1f9362584710f06",
+      "name": "wrist",
+      "path": "wrist",
+      "version": "v1"
+    }
+  ],
+  "content_hash": "sha256:44f226e3511436f626b19edb38bd7759e3ceb0173fc4a681b17f4dfcbfa7cfc0",
+  "format": "hwc-lock/1",
+  "name": "two_joint",
+  "version": "v1"
+}
