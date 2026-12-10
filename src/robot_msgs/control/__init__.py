@@ -41,6 +41,17 @@ from robot_msgs.control.joint_table import JointTable, Servo, parse_servo_key, s
 # isort: split
 from robot_msgs.control.arm import Arm, ArmBackend, ArmDeployment  # deprecated aliases (2026-11-28)
 from robot_msgs.control.transports import Transports
+from robot_msgs.control.device_address import (
+    DEVICE_ADDRESS_TYPES,
+    Can,
+    DeviceAddress,
+    Ethernet,
+    Serial,
+    Usb,
+    address_key,
+    matches,
+    parse_address_key,
+)
 from robot_msgs.control.hardware_interface import (
     BackendConfig,
     BackendUnavailable,
@@ -186,6 +197,16 @@ __all__ = [
     "BackendConfig",
     "BackendUnavailable",
     "Transports",
+    # device addresses (0.28): which physical device a driver claims, over any transport
+    "DEVICE_ADDRESS_TYPES",
+    "Can",
+    "DeviceAddress",
+    "Ethernet",
+    "Serial",
+    "Usb",
+    "address_key",
+    "matches",
+    "parse_address_key",
     "GroundTruth",
     "Command",
     "Condition",

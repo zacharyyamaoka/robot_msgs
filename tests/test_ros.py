@@ -104,6 +104,11 @@ UNMAPPED = {
     "GroundTruth",
     # a robot copy's bus -> device map (RobotConfig component): ros2_control keeps it in the URDF's hardware params
     "Transports",
+    # device addresses (0.28): which physical device a driver claims; ROS drivers take them as parameters
+    "Usb",
+    "Ethernet",
+    "Can",
+    "Serial",
     # a step routine with completion conditions: no standard ROS message (an action's goal)
     "JointCommand",
     "Elapsed",
@@ -237,8 +242,9 @@ def test_catalog_is_split_into_mapped_and_unmapped():
     # PlanResult (0.16) make 134; GraspExpectation (0.17) makes 135; IKBranchRanking (0.18) makes 136; PlaneFit (0.19) makes 137;
     # CompliantJointTrajectory (0.20) makes 138; Path and the seven WaypointTrajectory types make 146;
     # GraspTolerance, GraspParams and a HandParams carrying one make 149; PointParams, PathTolerance
-    # and JointImpedance (Zach's 2026-12-05 contract changes) make 152; BTStatusChange and BTBlackboard (0.25) make 154; ServoSettings (0.27) makes 155.
-    assert len(MAPPED) + 155 == len(EXAMPLES)
+    # and JointImpedance (Zach's 2026-12-05 contract changes) make 152; BTStatusChange and BTBlackboard (0.25) make 154; ServoSettings (0.27) makes 155;
+    # the four DeviceAddress transports Usb, Ethernet, Can, Serial (0.28) make 159.
+    assert len(MAPPED) + 159 == len(EXAMPLES)
 
 
 @pytest.mark.parametrize("msg", MAPPED, ids=lambda m: type(m).__name__)

@@ -22,6 +22,7 @@ from robot_msgs.compare import (
     goal,
 )
 from robot_msgs.control import ServoSettings
+from robot_msgs.control import Can, Ethernet, Serial, Usb
 from robot_msgs.control import (
     Capture,
     Command,
@@ -456,6 +457,10 @@ EXAMPLES = [
         refusals=({"name": "NO_GEOMETRY", "why": "occluded", "id": "item_2"},),
     ),
     Transports(buses={"fdcanusb:272813EF": "/dev/serial/by-id/usb-mjbots_fdcanusb_272813EF-if00"}),
+    Usb(0x0483, 0x5740, serial="272813EF", port_path="7-1"),
+    Ethernet(host="192.168.1.67", port=47911, mdns="d555-1234.local"),
+    Can("272813EF", 11),
+    Serial("/dev/serial/by-id/usb-mjbots_fdcanusb_272813EF-if00"),
     CameraSettings(
         exposure_time=0.008,
         gain=6.0,
