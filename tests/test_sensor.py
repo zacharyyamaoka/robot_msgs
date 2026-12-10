@@ -8,7 +8,7 @@ import pytest
 
 from robot_msgs._core import load_npz, save_npz
 from robot_msgs.geometry import Quaternion, Transform, Vector3
-from robot_msgs.sensor import CameraInfo, Image, Imu, JointState, PointCloud
+from robot_msgs.sensor import CameraInfo, Image, Imu, JointState, PointCloud, RgbdFrame
 from robot_msgs.sensor.image import IMAGE_ENCODINGS
 from robot_msgs.std import Header
 
@@ -621,3 +621,41 @@ def test_camera_settings_are_si_and_refuse_nonsense():
         CameraSettings(white_balance=-1.0)
     with pytest.raises(TypeError, match="auto_exposure"):
         CameraSettings(auto_exposure=1)
+
+
+# ── RgbdFrame ────────────────────────────────────────────────────────────────
+
+
+def make_rgbd_frame():
+    stamp = Header(1_761_600_000.0, "camera_color_optical_frame")
+    color = Image(data=np.arange(2 * 3 * 3, dtype=np.uint8).reshape(2, 3, 3), encoding="rgb8", header=stamp)
+    depth = Image(data=np.array([[0, 412, 1000], [999, 0, 65535]], np.uint16), encoding="16UC1", header=stamp)
+    return RgbdFrame(color=color, depth=depth, header=stamp)
+
+
+def test_rgbd_frame_keeps_its_two_images_and_header():
+    frame = make_rgbd_frame()
+    assert frame.color.encoding == "rgb8"
+    assert frame.depth.encoding == "16UC1"
+    assert frame.header.frame_id == "camera_color_optical_frame"
+    assert RgbdFrame(color=frame.color, depth=frame.depth).header == Header()
+
+
+@pytest.mark.parametrize("field", ["color", "depth"])
+def test_rgbd_frame_refuses_a_non_image(field):
+    frame = make_rgbd_frame()
+    parts = {"color": frame.color, "depth": frame.depth, field: np.zeros((2, 3), np.uint16)}
+    with pytest.raises(TypeError, match=f"RgbdFrame.{field}"):
+        RgbdFrame(**parts)
+
+
+def test_rgbd_frame_is_keyword_only_and_frozen():
+    frame = make_rgbd_frame()
+    with pytest.raises(TypeError):
+        RgbdFrame(frame.color, frame.depth)  # noqa: the fields are keyword-only, as in robot_models
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        frame.color = frame.depth
+
+
+def test_rgbd_frame_round_trip(tmp_path):
+    round_trip(make_rgbd_frame(), tmp_path)

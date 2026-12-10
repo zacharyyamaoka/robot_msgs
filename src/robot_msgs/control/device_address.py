@@ -5,7 +5,9 @@ found against it with `matches` (``None`` in the pattern is a wildcard). `addres
 RobotDx (/home/bam/io-diagnostics) already keys devices by, and `parse_address_key` reads it back:
 
 - ``usb:<vid>:<pid>[:<serial>][@<port path>]`` — vid/pid as 4 lowercase hex digits; RobotDx's ``usb:3564:fef4@1-2`` (no
-  serial: the sysfs port path) and ``usb:0483:5740:272813EF`` (with one). An address with both carries both.
+  serial: the sysfs port path) and ``usb:0483:5740:272813EF`` (with one). An address with both carries both. A pattern
+  with no product id (any product of the vendor) writes ``*`` for it: ``usb:38e5:*``, as RobotDx's recovery profiles
+  spell their claims (``usb:3564:*``).
 - ``eth:[<host>][:<port>][#<mdns name>]`` — an IPv6 host in brackets (``eth:[fe80::1]:50051``).
 - ``can:<bus>[/<node id>]`` — RobotDx's recovery key ``can:<adapter serial>/<node>``; the bus is the fdcanusb serial or
   a pi3hat bus (``pi3hat:1``). No node id = every node on that bus.
@@ -27,6 +29,7 @@ _PORT_MAX = 65535
 # WHY 29 bits: the CAN extended-frame id space; moteus uses 1..127, other buses (Damiao, RobStride) can go wider.
 _CAN_ID_LIMIT = 1 << 29
 _HEX = frozenset("0123456789abcdefABCDEF")
+_USB_ANY = "*"  # the key's product id for a vendor-wide pattern (RobotDx: ``usb:3564:*``)
 
 
 def _int_in(owner: str, name: str, value: object, low: int, high: int) -> int:
@@ -52,16 +55,22 @@ def _text(owner: str, name: str, value: object, forbidden: str = "") -> str:
 @dataclass(frozen=True, eq=False, repr=False)
 class Usb(Msg):
     """A USB device: `vendor_id` / `product_id` (ints, 0..0xFFFF), the iSerial descriptor `serial` and the sysfs port
-    path `port_path` (``"1-2"``, ``"7-1.3"``; changes with the socket). Patterns leave `serial` / `port_path` None."""
+    path `port_path` (``"1-2"``, ``"7-1.3"``; changes with the socket). Patterns leave `serial` / `port_path` None, and
+    may leave `product_id` None too: ``Usb(0x38E5)`` is any product of that vendor (key ``usb:38e5:*``).
+
+    WHY product_id may be None (0.29): a driver for a family (the RealSense driver: every product of vendor 0x38E5)
+    claims a vendor, not one pid; a pid list would go stale with each new model.
+    """
 
     vendor_id: int
-    product_id: int
+    product_id: int | None = None
     serial: str | None = None
     port_path: str | None = None
 
     def __post_init__(self) -> None:
         set_field(self, "vendor_id", _int_in("Usb", "vendor_id", self.vendor_id, 0, _USB_ID_MAX))
-        set_field(self, "product_id", _int_in("Usb", "product_id", self.product_id, 0, _USB_ID_MAX))
+        if self.product_id is not None:
+            set_field(self, "product_id", _int_in("Usb", "product_id", self.product_id, 0, _USB_ID_MAX))
         if self.serial is not None:
             _text("Usb", "serial", self.serial, "@")
         if self.port_path is not None:
@@ -126,7 +135,8 @@ def address_key(address: DeviceAddress) -> str:
 
     _check(address)
     if isinstance(address, Usb):
-        key = f"usb:{address.vendor_id:04x}:{address.product_id:04x}"
+        product = _USB_ANY if address.product_id is None else f"{address.product_id:04x}"
+        key = f"usb:{address.vendor_id:04x}:{product}"
         if address.serial is not None:
             key += f":{address.serial}"
         if address.port_path is not None:
@@ -171,9 +181,10 @@ def parse_address_key(key: str) -> DeviceAddress:
         ids, at, port_path = body.rpartition("@") if "@" in body else (body, "", None)
         parts = ids.split(":", 2)
         if len(parts) < 2:
-            raise ValueError(f"device key {key!r}: expected usb:<vid>:<pid>[:<serial>][@<port path>]")
+            raise ValueError(f"device key {key!r}: expected usb:<vid>:<pid|*>[:<serial>][@<port path>]")
         serial = parts[2] if len(parts) == 3 else None
-        return Usb(_hex_id(key, parts[0]), _hex_id(key, parts[1]), serial=serial, port_path=port_path)
+        product_id = None if parts[1] == _USB_ANY else _hex_id(key, parts[1])
+        return Usb(_hex_id(key, parts[0]), product_id, serial=serial, port_path=port_path)
     if transport == "eth":
         where, hash_, mdns = body.partition("#")
         if where.startswith("["):

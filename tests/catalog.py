@@ -120,7 +120,7 @@ from robot_msgs.manipulation import (
     WaypointAction,
 )
 from robot_msgs.robot import ObservedState, RobotConfig, RobotState
-from robot_msgs.sensor import CameraInfo, CameraSettings, Image, Imu, JointState, PointCloud
+from robot_msgs.sensor import CameraInfo, CameraSettings, Image, Imu, JointState, PointCloud, RgbdFrame
 from robot_msgs.shape import MeshResource, Plane, SolidPrimitive, fit_plane
 from robot_msgs.std import ColorRGBA, DiagnosticRecord, Header, LogRecord, Metrics
 from robot_msgs.trajectory import (
@@ -458,6 +458,13 @@ EXAMPLES = [
     ),
     Transports(buses={"fdcanusb:272813EF": "/dev/serial/by-id/usb-mjbots_fdcanusb_272813EF-if00"}),
     Usb(0x0483, 0x5740, serial="272813EF", port_path="7-1"),
+    Usb(0x38E5),  # 0.29: a vendor-wide pattern, product_id None
+    RgbdFrame(
+        color=Image(data=np.zeros((2, 3, 3), np.uint8), encoding="rgb8", header=Header(1_761_600_000.0, "camera_color_optical_frame")),
+        depth=Image(data=np.array([[0, 412, 1000], [999, 0, 65535]], np.uint16), encoding="16UC1",
+                    header=Header(1_761_600_000.0, "camera_color_optical_frame")),
+        header=Header(1_761_600_000.0, "camera_color_optical_frame"),
+    ),
     Ethernet(host="192.168.1.67", port=47911, mdns="d555-1234.local"),
     Can("272813EF", 11),
     Serial("/dev/serial/by-id/usb-mjbots_fdcanusb_272813EF-if00"),

@@ -6,5 +6,6 @@ from robot_msgs.sensor.image import Image
 from robot_msgs.sensor.imu import Imu
 from robot_msgs.sensor.joint_state import JointState
 from robot_msgs.sensor.point_cloud import PointCloud
+from robot_msgs.sensor.rgbd_frame import RgbdFrame
 
-__all__ = ["CameraInfo", "CameraSettings", "Image", "Imu", "JointState", "PointCloud"]
+__all__ = ["CameraInfo", "CameraSettings", "Image", "Imu", "JointState", "PointCloud", "RgbdFrame"]

@@ -23,6 +23,9 @@ from robot_msgs.vision import Detection2DArray, ObjectHypothesisWithPose
 UNMAPPED = {
     # capture settings: ROS drivers expose them as parameters, there is no message
     "CameraSettings",
+    # an RGBD camera's one read (0.29): ROS publishes colour and depth as two Image topics; RGBD messages live in
+    # driver packages (realsense2_camera_msgs/RGBD, rtabmap_msgs/RGBDImage), not the standard set
+    "RgbdFrame",
     # servo board settings (effort cap, velocity limit, watchdog): ros2_control keeps them as hardware parameters
     "ServoSettings",
     # 0.8 joint command primitives (Command / Delay / Condition and their hooks): a homing recipe is
@@ -243,8 +246,9 @@ def test_catalog_is_split_into_mapped_and_unmapped():
     # CompliantJointTrajectory (0.20) makes 138; Path and the seven WaypointTrajectory types make 146;
     # GraspTolerance, GraspParams and a HandParams carrying one make 149; PointParams, PathTolerance
     # and JointImpedance (Zach's 2026-12-05 contract changes) make 152; BTStatusChange and BTBlackboard (0.25) make 154; ServoSettings (0.27) makes 155;
-    # the four DeviceAddress transports Usb, Ethernet, Can, Serial (0.28) make 159.
-    assert len(MAPPED) + 159 == len(EXAMPLES)
+    # the four DeviceAddress transports Usb, Ethernet, Can, Serial (0.28) make 159; a vendor-wide Usb pattern and
+    # RgbdFrame (0.29) make 161.
+    assert len(MAPPED) + 161 == len(EXAMPLES)
 
 
 @pytest.mark.parametrize("msg", MAPPED, ids=lambda m: type(m).__name__)

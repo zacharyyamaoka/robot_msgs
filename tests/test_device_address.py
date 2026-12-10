@@ -27,6 +27,10 @@ ROUND_TRIPS = [
     (Usb(0x0483, 0x5740, serial="272813EF"), "usb:0483:5740:272813EF"),
     (Usb(0x8086, 0x0B5B, serial="218622274411", port_path="1-7.2"), "usb:8086:0b5b:218622274411@1-7.2"),
     (Usb(0x8086, 0x0B07), "usb:8086:0b07"),
+    # product_id None = any product of the vendor; spelled as RobotDx's recovery profiles spell it (usb:3564:*)
+    (Usb(0x38E5), "usb:38e5:*"),
+    (Usb(0x38E5, serial="218622274411"), "usb:38e5:*:218622274411"),
+    (Usb(0x38E5, port_path="1-7.2"), "usb:38e5:*@1-7.2"),
     (Ethernet(host="192.168.1.67", port=47911), "eth:192.168.1.67:47911"),
     (Ethernet(host="192.168.1.67"), "eth:192.168.1.67"),
     (Ethernet(host="fe80::1", port=50051), "eth:[fe80::1]:50051"),
@@ -83,6 +87,8 @@ def test_addresses_are_frozen_hashable_values(address):
         (lambda: Usb(0x1, 0x1, serial=""), ValueError),
         (lambda: Usb(0x1, 0x1, serial="a@b"), ValueError),
         (lambda: Usb(0x1, 0x1, port_path="1:2"), ValueError),
+        (lambda: Usb(0x1, "*"), TypeError),
+        (lambda: Usb(0x1, -1), ValueError),
         (lambda: Ethernet(port=0), ValueError),
         (lambda: Ethernet(port=70000), ValueError),
         (lambda: Ethernet(host=""), ValueError),
@@ -99,7 +105,7 @@ def test_bad_fields_are_refused(build, error):
         build()
 
 
-@pytest.mark.parametrize("key", ["", "usb:", "usb:3564", "usb:zzzz:0001", "pci:0000:0d:00.0", "can:/3", "can:bus/x", "tty:", "eth:host:port", "eth:[fe80::1"])
+@pytest.mark.parametrize("key", ["", "usb:", "usb:3564", "usb:zzzz:0001", "usb:*:0001", "usb:*", "usb:3564:**", "usb:3564:", "pci:0000:0d:00.0", "can:/3", "can:bus/x", "tty:", "eth:host:port", "eth:[fe80::1"])
 def test_bad_keys_are_refused(key):
     with pytest.raises(ValueError):
         parse_address_key(key)
@@ -157,3 +163,20 @@ def test_matches_refuses_non_addresses():
         matches("usb:3564:fef4", Usb(0x3564, 0xFEF4))
     with pytest.raises(TypeError):
         address_key("usb:3564:fef4")
+
+
+def test_usb_pattern_without_a_product_id_claims_every_product_of_the_vendor():
+    # The RealSense driver claims any Intel RealSense product (vendor 0x38E5), not one pid.
+    any_realsense = Usb(0x38E5)
+    assert any_realsense.product_id is None
+    assert matches(any_realsense, Usb(0x38E5, 0x0B5B, serial="218622274411", port_path="1-7.2"))
+    assert matches(any_realsense, Usb(0x38E5, 0x0B07))
+    assert matches(any_realsense, Usb(0x38E5))
+    assert not matches(any_realsense, Usb(0x8086, 0x0B5B))
+    # a found device with no product id matches only a wildcard pattern
+    assert not matches(Usb(0x38E5, 0x0B5B), Usb(0x38E5))
+
+
+def test_wildcard_product_id_survives_the_wire():
+    assert from_dict(to_dict(Usb(0x38E5))) == Usb(0x38E5)
+    assert parse_address_key("usb:38E5:*") == Usb(0x38E5)
