@@ -53,7 +53,7 @@ from robot_msgs._core import (
 )
 from robot_msgs._storage import load, save
 
-__version__ = "0.31.0"
+__version__ = "0.32.0"
 
 __all__ = [
     "behavior",

@@ -121,7 +121,7 @@ from robot_msgs.manipulation import (
     WaypointAction,
 )
 from robot_msgs.robot import ObservedState, RobotConfig, RobotState
-from robot_msgs.sensor import CameraInfo, CameraSettings, Image, Imu, JointState, PointCloud, RgbdFrame
+from robot_msgs.sensor import CameraCommand, CameraInfo, CameraSettings, Image, Imu, JointState, PointCloud, RgbdFrame
 from robot_msgs.shape import MeshResource, Plane, SolidPrimitive, fit_plane
 from robot_msgs.std import ColorRGBA, DiagnosticRecord, Header, LogRecord, Metrics
 from robot_msgs.trajectory import (
@@ -474,6 +474,10 @@ EXAMPLES = [
                  adapter=Usb(0x0483, 0x5740, serial="272813EF", port_path="7-1"),
                  header=Header(1_761_600_000.0, "fdcanusb", meta={"lec": "3", "dlec": "7"})),
     CanBusSettings(nominal_bitrate=1e6, data_bitrate=5e6, fd=True, termination=True),
+    # 0.32: what a camera model is told for its next frame (robot_models' inner camera_model contract)
+    CameraCommand(settings=CameraSettings(exposure_time=0.004, gain=6.0),
+                  pose=Pose(position=Point(0.1, 0.0, 0.5), orientation=Quaternion(0.0, 0.0, 0.0, 1.0)),
+                  header=Header(1_761_600_000.0, "overhead_optical")),
     # 0.30: a computer and its own parts
     Host("bam-gpu"),
     Pci("0000:01:00.0"),

@@ -32,6 +32,8 @@ UNMAPPED = {
     # ros2_socketcan keeps bus state in diagnostics and its settings as interface parameters)
     "CanBusStatus",
     "CanBusSettings",
+    # what a camera model is told for its next frame (0.32): exposure settings + the camera's pose; ROS has no message
+    "CameraCommand",
     # 0.8 joint command primitives (Command / Delay / Condition and their hooks): a homing recipe is
     # data for the Joint Command Controller, ROS has no message for it (as for JointCommandSequence)
     "Command",
@@ -260,8 +262,9 @@ def test_catalog_is_split_into_mapped_and_unmapped():
     # and JointImpedance (Zach's 2026-12-05 contract changes) make 152; BTStatusChange and BTBlackboard (0.25) make 154; ServoSettings (0.27) makes 155;
     # the four DeviceAddress transports Usb, Ethernet, Can, Serial (0.28) make 159; a vendor-wide Usb pattern and
     # RgbdFrame (0.29) make 161; the seven computer-part addresses (Host, Pci, Block, NetworkInterface, Hwmon, Cpu, Memory;
-    # 0.30) make 168; CanBusStatus and CanBusSettings (0.31) make 170.
-    assert len(MAPPED) + 170 == len(EXAMPLES)
+    # 0.30) make 168; CanBusStatus and CanBusSettings (0.31) make 170;
+    # CameraCommand (0.32) makes 171.
+    assert len(MAPPED) + 171 == len(EXAMPLES)
 
 
 @pytest.mark.parametrize("msg", MAPPED, ids=lambda m: type(m).__name__)
