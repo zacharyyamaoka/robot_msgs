@@ -671,7 +671,8 @@ def make_camera_command():
     stamp = Header(1_761_600_000.0, "overhead_optical")
     pose = Pose.from_matrix(np.array([[1.0, 0.0, 0.0, 0.1], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0],
                                       [0.0, 0.0, 0.0, 1.0]]))
-    return CameraCommand(settings=CameraSettings(exposure_time=0.004, gain=6.0), pose=pose, header=stamp)
+    with pytest.warns(DeprecationWarning, match="CameraCommand"):
+        return CameraCommand(settings=CameraSettings(exposure_time=0.004, gain=6.0), pose=pose, header=stamp)
 
 
 def test_camera_command_carries_exposure_settings_and_pose():
@@ -680,7 +681,8 @@ def test_camera_command_carries_exposure_settings_and_pose():
     command = make_camera_command()
     assert command.settings.exposure_time == 0.004 and command.settings.gain == 6.0
     assert command.pose.position.x == pytest.approx(0.1)
-    blank = CameraCommand()
+    with pytest.warns(DeprecationWarning, match="CameraCommand"):
+        blank = CameraCommand()
     assert blank.settings == CameraSettings() and blank.pose is None and blank.header == Header()
 
 
@@ -688,9 +690,22 @@ def test_camera_command_carries_exposure_settings_and_pose():
 def test_camera_command_refuses_a_non_message(field, value):
     from robot_msgs.sensor import CameraCommand
 
-    with pytest.raises(TypeError, match=f"CameraCommand.{field}"):
+    with pytest.raises(TypeError, match=f"CameraCommand.{field}"), pytest.warns(DeprecationWarning, match="CameraCommand"):
         CameraCommand(**{field: value})
 
 
 def test_camera_command_round_trip(tmp_path):
     round_trip(make_camera_command(), tmp_path)
+
+
+def test_camera_command_is_deprecated_for_camera_models_two_ports():
+    """robot_models PEP 0013 step 2: a camera model's command is two ports, `CameraSettings` + `pose`, so building one
+    names them; it still builds (0.34)."""
+    from robot_msgs.sensor import CameraCommand, CameraSettings
+
+    with pytest.warns(DeprecationWarning) as caught:
+        command = CameraCommand(settings=CameraSettings(gain=2.0))
+    message = str(caught[0].message)
+    assert "CameraCommand is deprecated" in message and "CameraSettings" in message and "pose" in message
+    assert caught[0].filename == __file__  # points at the caller, not at robot_msgs
+    assert command.settings.gain == 2.0 and command.pose is None

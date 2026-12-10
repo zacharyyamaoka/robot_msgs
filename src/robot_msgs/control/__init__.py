@@ -62,6 +62,7 @@ from robot_msgs.control.device_address import (
 # WHY after device_address: a CanBusStatus names its adapter by DeviceAddress (0.31).
 from robot_msgs.control.can_bus_status import CAN_BUS_STATES, CanBusStatus
 from robot_msgs.control.can_bus_settings import CanBusSettings
+from robot_msgs.control.joint_physics import JointPhysics  # 0.34: robot_models' joint_model settings
 from robot_msgs.control.hardware_interface import (
     BackendConfig,
     BackendUnavailable,
@@ -216,6 +217,7 @@ __all__ = [
     "CAN_BUS_STATES",
     "CanBusSettings",
     "CanBusStatus",
+    "JointPhysics",
     "Ethernet",
     "Host",
     "Hwmon",

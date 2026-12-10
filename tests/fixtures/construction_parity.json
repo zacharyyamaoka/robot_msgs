@@ -12189,6 +12189,38 @@
    "signature": "(*, trajectory: 'JointTrajectory', stiffness: 'np.ndarray | None' = None, damping: 'np.ndarray | None' = None, max_effort: 'np.ndarray | None' = None, tool_stiffness: 'np.ndarray | None' = None, tool_frame: 'str | None' = None, damping_ratio: 'float | None' = None, header: 'Header' = <factory>) -> None",
    "type": "CompliantJointTrajectory"
   },
+  "catalog/207/JointPhysics": {
+   "arrays": [],
+   "cdr": "unmapped:TypeError",
+   "delattr": [
+    "FrozenInstanceError",
+    "cannot delete field 'inertia_kg_m2'"
+   ],
+   "equal_to_deepcopy": true,
+   "equal_to_rebuild": true,
+   "equal_to_round_trip": true,
+   "equal_to_unpickled": true,
+   "fields": [
+    "inertia_kg_m2",
+    "damping_nm_s_rad",
+    "coulomb_nm",
+    "gravity_nm",
+    "gravity_bottom_rad",
+    "armature_kg_m2",
+    "header"
+   ],
+   "hash_equal_to_rebuild": true,
+   "json": "{\"_type\": \"control/JointPhysics\", \"armature_kg_m2\": null, \"coulomb_nm\": 0.1, \"damping_nm_s_rad\": 0.05, \"gravity_bottom_rad\": -1.5707963267948966, \"gravity_nm\": 1.5, \"header\": {\"_type\": \"std/Header\", \"frame_id\": \"hinge\", \"meta\": {}, \"stamp\": 1761600000.0}, \"inertia_kg_m2\": 0.02}",
+   "pickle": "0b95ca0b3f879b208b45b1c9c4bd0ab9fde4557752db115fc7b8787ed7177cf5",
+   "pickle_pair": "dc4712ffd3faa8dcde338a6296e4a7669385712964062bb2830d098d15ac561e",
+   "repr": "JointPhysics(inertia_kg_m2=0.02, damping_nm_s_rad=0.05, coulomb_nm=0.1, gravity_nm=1.5, gravity_bottom_rad=-1.5707963267948966, header=Header(stamp=1761600000.0, frame_id='hinge'))",
+   "setattr": [
+    "FrozenInstanceError",
+    "cannot assign to field 'inertia_kg_m2'"
+   ],
+   "signature": "(*, inertia_kg_m2: 'float | None' = None, damping_nm_s_rad: 'float | None' = None, coulomb_nm: 'float | None' = None, gravity_nm: 'float | None' = None, gravity_bottom_rad: 'float | None' = None, armature_kg_m2: 'float | None' = None, header: 'Header' = <factory>) -> None",
+   "type": "JointPhysics"
+  },
   "header/bool": {
    "arrays": [],
    "cdr": "0001000001000000000000000100000000",
