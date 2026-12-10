@@ -22,7 +22,7 @@ from robot_msgs.compare import (
     goal,
 )
 from robot_msgs.control import ServoSettings
-from robot_msgs.control import Can, Ethernet, Serial, Usb
+from robot_msgs.control import Block, Can, Cpu, Ethernet, Host, Hwmon, Memory, NetworkInterface, Pci, Serial, Usb
 from robot_msgs.control import (
     Capture,
     Command,
@@ -468,6 +468,14 @@ EXAMPLES = [
     Ethernet(host="192.168.1.67", port=47911, mdns="d555-1234.local"),
     Can("272813EF", 11),
     Serial("/dev/serial/by-id/usb-mjbots_fdcanusb_272813EF-if00"),
+    # 0.30: a computer and its own parts
+    Host("bam-gpu"),
+    Pci("0000:01:00.0"),
+    Block("nvme0n1"),
+    NetworkInterface("enp5s0"),
+    Hwmon("it8689", "fan2"),
+    Cpu(0),
+    Memory(0),
     CameraSettings(
         exposure_time=0.008,
         gain=6.0,

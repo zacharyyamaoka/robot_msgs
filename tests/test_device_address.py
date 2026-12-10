@@ -10,9 +10,16 @@ import pytest
 from robot_msgs import from_dict, to_dict
 from robot_msgs.control import (
     DEVICE_ADDRESS_TYPES,
+    Block,
     Can,
+    Cpu,
     DeviceAddress,
     Ethernet,
+    Host,
+    Hwmon,
+    Memory,
+    NetworkInterface,
+    Pci,
     Serial,
     Usb,
     address_key,
@@ -42,6 +49,20 @@ ROUND_TRIPS = [
     (Can("pi3hat:1", 3), "can:pi3hat:1/3"),
     (Can("272813EF"), "can:272813EF"),
     (Serial("/dev/serial/by-id/usb-mjbots_fdcanusb_272813EF-if00"), "tty:/dev/serial/by-id/usb-mjbots_fdcanusb_272813EF-if00"),
+    # 0.30: a computer and its own parts (Zach, 2026-12-10: "the computer is a part just like any of the other parts")
+    (Host("bam-gpu"), "host:bam-gpu"),
+    (Pci("0000:01:00.0"), "pci:0000:01:00.0"),
+    (Pci(), "pci:"),
+    (Block("nvme0n1"), "block:nvme0n1"),
+    (Block(), "block:"),
+    (NetworkInterface("enp5s0"), "net:enp5s0"),
+    (NetworkInterface(), "net:"),
+    (Hwmon("it8689", "fan2"), "hwmon:it8689/fan2"),
+    (Hwmon("it8689"), "hwmon:it8689"),
+    (Cpu(0), "cpu:0"),
+    (Cpu(), "cpu:"),
+    (Memory(0), "memory:0"),
+    (Memory(), "memory:"),
 ]
 
 
@@ -54,7 +75,7 @@ def test_key_round_trips_for_every_transport(address, key):
 
 def test_every_transport_is_a_device_address_and_covered():
     covered = {type(address) for address, _ in ROUND_TRIPS}
-    assert covered == set(DEVICE_ADDRESS_TYPES) == {Usb, Ethernet, Can, Serial}
+    assert covered == set(DEVICE_ADDRESS_TYPES) == {Usb, Ethernet, Can, Serial, Host, Pci, Block, NetworkInterface, Hwmon, Cpu, Memory}
     for address, _ in ROUND_TRIPS:
         assert isinstance(address, DeviceAddress)
 
@@ -98,6 +119,19 @@ def test_addresses_are_frozen_hashable_values(address):
         (lambda: Can("bus", -1), ValueError),
         (lambda: Can("bus", True), TypeError),
         (lambda: Serial(""), ValueError),
+        (lambda: Host(""), ValueError),
+        (lambda: Host("bam gpu"), ValueError),
+        (lambda: Pci("00000000:01:00.0"), ValueError),  # NVML's 8-hex domain: a driver shortens it first
+        (lambda: Pci("0000:0A:00.0"), ValueError),  # sysfs writes hex in lower case
+        (lambda: Pci("01:00.0"), ValueError),
+        (lambda: Pci(1), TypeError),
+        (lambda: Block("nvme0n1/p1"), ValueError),
+        (lambda: NetworkInterface(""), ValueError),
+        (lambda: Hwmon("", "fan1"), ValueError),
+        (lambda: Hwmon("it8689", "a/b"), ValueError),
+        (lambda: Cpu(-1), ValueError),
+        (lambda: Cpu(True), TypeError),
+        (lambda: Memory(-1), ValueError),
     ],
 )
 def test_bad_fields_are_refused(build, error):
@@ -105,7 +139,7 @@ def test_bad_fields_are_refused(build, error):
         build()
 
 
-@pytest.mark.parametrize("key", ["", "usb:", "usb:3564", "usb:zzzz:0001", "usb:*:0001", "usb:*", "usb:3564:**", "usb:3564:", "pci:0000:0d:00.0", "can:/3", "can:bus/x", "tty:", "eth:host:port", "eth:[fe80::1"])
+@pytest.mark.parametrize("key", ["", "usb:", "usb:3564", "usb:zzzz:0001", "usb:*:0001", "usb:*", "usb:3564:**", "usb:3564:", "i2c:1-0050", "pci:0000:0d:00", "cpu:x", "memory:-1", "host:", "hwmon:/fan2", "can:/3", "can:bus/x", "tty:", "eth:host:port", "eth:[fe80::1"])
 def test_bad_keys_are_refused(key):
     with pytest.raises(ValueError):
         parse_address_key(key)
@@ -180,3 +214,17 @@ def test_usb_pattern_without_a_product_id_claims_every_product_of_the_vendor():
 def test_wildcard_product_id_survives_the_wire():
     assert from_dict(to_dict(Usb(0x38E5))) == Usb(0x38E5)
     assert parse_address_key("usb:38E5:*") == Usb(0x38E5)
+
+
+# ── 0.30: a computer and its own parts ───────────────────────────────────────
+
+
+def test_a_computers_parts_match_by_kind_and_wildcard():
+    # the computer driver claims every part of every kind on its machine; a pattern with None is any of that kind
+    assert matches(Pci(), Pci("0000:01:00.0")) and not matches(Pci("0000:02:00.0"), Pci("0000:01:00.0"))
+    assert matches(Hwmon("it8689"), Hwmon("it8689", "fan2")) and not matches(Hwmon("nct6798"), Hwmon("it8689", "fan2"))
+    assert matches(Block(), Block("nvme0n1")) and matches(NetworkInterface(), NetworkInterface("enp5s0"))
+    assert matches(Cpu(), Cpu(0)) and matches(Memory(), Memory(0)) and not matches(Cpu(1), Cpu(0))
+    assert matches(Host("bam-gpu"), Host("bam-gpu")) and not matches(Host("bam-gpu"), Host("arm-minipc"))
+    # a Host is not an Ethernet device, and a GPU's Pci is not its NVML index
+    assert not matches(Ethernet(host="bam-gpu"), Host("bam-gpu")) and not matches(Pci(), Block("nvme0n1"))

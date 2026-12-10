@@ -50,3 +50,33 @@ would be ambiguous with it. WHY `Can.node_id` may be None: a moteus driver claim
   characters separate key fields. Real USB serials, sysfs paths and fdcanusb serials never contain them.
 - Catalogued (`tests/catalog.py`), so the contract / storage / like_keras-wire suites cover all four; no ROS mapping
   (`tests/test_ros.py` UNMAPPED). Tests: `tests/test_device_address.py`. Released in robot_msgs 0.28.0.
+
+## Amendment 0.30 (2026-12-10): a computer and its own parts
+
+Zach, 2026-12-10: *"the computer driver should basically just work like any of the other drivers. the computer is a part
+just like any of the other parts. and really the computer also has its sub parts, RAM, GPU, etc each of these are actually
+their own Part."* A driver's `discover()` returns one address per part it answers for, so the computer driver
+(`/home/bam/driver_computer`) returns the computer and one address per processor, memory pool, GPU, fan, drive and network
+interface, as `driver_moteus` returns an adapter and its bus. Before this the computer was spelled `Ethernet(host=...)`,
+which says "a device reached over IP", not "this machine", and its parts had no address at all.
+
+Additive (minor bump to 0.30.0), seven more members of the union, each named the way the operating system names the thing:
+
+| type | key | the part |
+|---|---|---|
+| `Host(name)` | `host:bam-gpu` | a computer by its host name (RobotDx's Computer row) |
+| `Pci(slot=None)` | `pci:0000:01:00.0` | a PCI Express device by its sysfs slot (a GPU; NVML's 8-hex domain is shortened by the driver) |
+| `Block(name=None)` | `block:nvme0n1` | a whole drive by its kernel block device name |
+| `NetworkInterface(name=None)` | `net:enp5s0` | a network interface by its kernel name |
+| `Hwmon(chip, channel=None)` | `hwmon:it8689/fan2` | a hardware-monitor channel (a fan header) |
+| `Cpu(package=None)` | `cpu:0` | a processor by its physical package id |
+| `Memory(node=None)` | `memory:0` | a pool of RAM by its NUMA node (a desktop: node 0, all of it) |
+
+- **Addresses, not wiring.** These say *which* part; *what is plugged into what* (a GPU in a PCIe slot of the computer) is
+  RobotDx's connection tree, discovered, never encoded here.
+- **Machine-local, as USB port paths are.** None carries the host name: a driver's addresses are the ones on its own
+  machine; `Host` names the machine.
+- **One test entry changed**: `pci:0000:0d:00.0` was in the bad-key list as an unknown transport; it is a valid key now and
+  `i2c:1-0050` stands in for "unknown transport".
+- **Rejected:** one generic `Internal(kind, name)` member (the open string key this PEP already lost on: every consumer would
+  parse `kind`), and `Ethernet(host=...)` for the computer (wrong transport).
