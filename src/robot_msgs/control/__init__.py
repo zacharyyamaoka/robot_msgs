@@ -30,6 +30,7 @@ from robot_msgs.control.servo_state import ServoState
 # isort: split
 # WHY after ServoState: servo_command imports ServoState for `from_state`.
 from robot_msgs.control.servo_command import SERVO_MODES, ServoCommand
+from robot_msgs.control.servo_settings import ServoSettings
 
 # isort: split
 # WHY after ServoCommand: joint_path and joint_table filter / map ServoCommand / ServoState.
@@ -225,6 +226,7 @@ __all__ = [
     "SERVO_MODES",
     "Servo",
     "ServoCommand",
+    "ServoSettings",
     "ServoState",
     "add_prefix",
     "is_under",

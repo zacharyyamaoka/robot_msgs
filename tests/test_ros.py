@@ -23,6 +23,8 @@ from robot_msgs.vision import Detection2DArray, ObjectHypothesisWithPose
 UNMAPPED = {
     # capture settings: ROS drivers expose them as parameters, there is no message
     "CameraSettings",
+    # servo board settings (effort cap, velocity limit, watchdog): ros2_control keeps them as hardware parameters
+    "ServoSettings",
     # 0.8 joint command primitives (Command / Delay / Condition and their hooks): a homing recipe is
     # data for the Joint Command Controller, ROS has no message for it (as for JointCommandSequence)
     "Command",
@@ -235,8 +237,8 @@ def test_catalog_is_split_into_mapped_and_unmapped():
     # PlanResult (0.16) make 134; GraspExpectation (0.17) makes 135; IKBranchRanking (0.18) makes 136; PlaneFit (0.19) makes 137;
     # CompliantJointTrajectory (0.20) makes 138; Path and the seven WaypointTrajectory types make 146;
     # GraspTolerance, GraspParams and a HandParams carrying one make 149; PointParams, PathTolerance
-    # and JointImpedance (Zach's 2026-12-05 contract changes) make 152; BTStatusChange and BTBlackboard (0.25) make 154.
-    assert len(MAPPED) + 154 == len(EXAMPLES)
+    # and JointImpedance (Zach's 2026-12-05 contract changes) make 152; BTStatusChange and BTBlackboard (0.25) make 154; ServoSettings (0.27) makes 155.
+    assert len(MAPPED) + 155 == len(EXAMPLES)
 
 
 @pytest.mark.parametrize("msg", MAPPED, ids=lambda m: type(m).__name__)

@@ -21,6 +21,7 @@ from robot_msgs.compare import (
     estimate_time_offset,
     goal,
 )
+from robot_msgs.control import ServoSettings
 from robot_msgs.control import (
     Capture,
     Command,
@@ -465,6 +466,12 @@ EXAMPLES = [
         focus=120.0,
         frame_rate=30.0,
         header=Header(stamp=1_761_600_000.0, frame_id="camera_color_optical_frame"),
+    ),
+    ServoSettings(
+        max_effort=2.0,
+        max_velocity=12.5,
+        watchdog_timeout=0.1,
+        header=Header(stamp=1_761_600_000.0, frame_id="hinge"),
     ),
     FIDUCIAL_DETECTION,
     FIDUCIAL_POSE,
