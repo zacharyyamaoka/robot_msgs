@@ -1,3 +1,13 @@
+---
+type: decision
+id: "0002"
+title: "belt moves and trigger waits in a HwCommandSequence"
+package: robot_msgs
+status: accepted
+date: 2026-12-01
+tags: [decision]
+---
+
 # PEP 0002 — belt moves and trigger waits in a HwCommandSequence
 
 - **Status:** accepted 2026-12-01 (robot_msgs 0.14). A contract barrier: it landed alone, before any skill uses it.

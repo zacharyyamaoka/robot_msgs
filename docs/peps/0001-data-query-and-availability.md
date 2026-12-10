@@ -1,3 +1,13 @@
+---
+type: decision
+id: "0001"
+title: "run data's outer API: Query, Clip, Availability, the predicate grammar"
+package: robot_msgs
+status: accepted
+date: 2026-11-30
+tags: [decision]
+---
+
 # PEP 0001 — run data's outer API: Query, Clip, Availability, the predicate grammar
 
 - **Status:** accepted 2026-11-30. This is a contract barrier: it landed alone, before the three data tracks migrate.

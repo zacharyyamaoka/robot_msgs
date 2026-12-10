@@ -1,3 +1,13 @@
+---
+type: decision
+id: "0003"
+title: "Hardware component contract v1 (hwc/1)"
+package: robot_msgs
+status: accepted
+date: 2026-12-09
+tags: [decision]
+---
+
 # PEP 0003 — Hardware component contract v1 (hwc/1)
 
 - **Status:** Frozen, `hwc/1`, 2026-12-09 (robot_msgs 0.26.0). A contract barrier: it landed alone, before any hardware
