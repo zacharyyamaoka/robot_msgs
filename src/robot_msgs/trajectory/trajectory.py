@@ -36,6 +36,7 @@ from robot_msgs._core import (
 )
 from robot_msgs.geometry.rotations import quat_slerp
 from robot_msgs.std import Header
+from robot_msgs.std.header import default_header
 from robot_msgs.trajectory import time_repair
 from robot_msgs.trajectory.time_repair import DuplicateTimes, TimeRepair
 
@@ -95,7 +96,7 @@ class TrajectoryPoint(Msg):
 
     t: float = 0.0
     channels: Mapping[str, Any] = field(default_factory=dict)
-    header: Header = field(default_factory=Header)
+    header: Header = field(default_factory=default_header)
 
     def __post_init__(self) -> None:
         set_field(self, "t", float(self.t))
@@ -158,7 +159,7 @@ class Trajectory(Msg):
 
     t: Array
     channels: Mapping[str, Array] = field(default_factory=dict)
-    header: Header = field(default_factory=Header)
+    header: Header = field(default_factory=default_header)
 
     point_type: ClassVar[type[TrajectoryPoint]] = TrajectoryPoint
 

@@ -13,6 +13,7 @@ from typing import Literal
 from robot_msgs._core import Msg, set_field
 from robot_msgs.geometry.vector3 import expect_type
 from robot_msgs.std import Header
+from robot_msgs.std.header import default_header
 
 _State = Literal["open", "closing", "held", "empty", "lost", "too_wide", "too_narrow", "fault"]
 GRASP_STATES: tuple[str, ...] = (
@@ -84,7 +85,7 @@ class GraspStatus(Msg):
     gap_fraction: float
     reason: str = ""
     previous_state: str = ""
-    header: Header = field(default_factory=Header)
+    header: Header = field(default_factory=default_header)
 
     def __post_init__(self) -> None:
         expect_type("GraspStatus.header", self.header, Header)

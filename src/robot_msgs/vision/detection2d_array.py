@@ -10,6 +10,7 @@ import numpy as np
 
 from robot_msgs._core import Array, Msg, freeze_new, set_field
 from robot_msgs.std import Header
+from robot_msgs.std.header import default_header
 from robot_msgs.vision.detection2d import Detection2D
 
 
@@ -17,7 +18,7 @@ from robot_msgs.vision.detection2d import Detection2D
 class Detection2DArray(Msg):
     """The detections of one frame; `header` is the image's header."""
 
-    header: Header = field(default_factory=Header)
+    header: Header = field(default_factory=default_header)
     detections: tuple[Detection2D, ...] = ()
 
     def __post_init__(self) -> None:

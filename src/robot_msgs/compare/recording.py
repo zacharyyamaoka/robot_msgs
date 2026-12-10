@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 
 from robot_msgs._core import FrozenDict, Msg, set_field
 from robot_msgs.std import Header
+from robot_msgs.std.header import default_header
 
 
 @dataclass(frozen=True, eq=False, repr=False, kw_only=True)
@@ -22,7 +23,7 @@ class Recording(Msg):
     """
 
     streams: Mapping[str, Msg] = field(default_factory=dict)
-    header: Header = field(default_factory=Header)
+    header: Header = field(default_factory=default_header)
 
     def __post_init__(self) -> None:
         streams = {}

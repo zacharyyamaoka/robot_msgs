@@ -11,6 +11,7 @@ import numpy as np
 
 from robot_msgs._core import FrozenDict, Msg, set_field
 from robot_msgs.std import Header
+from robot_msgs.std.header import default_header
 
 # BT.CPP's NodeStatus (SKIPPED aside), spelled as robot_bt's trace writes it.
 IDLE, RUNNING, SUCCESS, FAILURE = "IDLE", "RUNNING", "SUCCESS", "FAILURE"
@@ -42,7 +43,7 @@ class BTState(Msg):
     blackboard: Mapping[str, object] = field(default_factory=FrozenDict)
     tick: int = 0
     clock_s: float = 0.0
-    header: Header = field(default_factory=Header)
+    header: Header = field(default_factory=default_header)
 
     def __post_init__(self) -> None:
         set_field(self, "tree_id", str(self.tree_id))

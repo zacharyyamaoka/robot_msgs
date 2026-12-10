@@ -29,9 +29,22 @@ M = TypeVar("M", bound="Msg")
 
 _REGISTRY: dict[str, type[Msg]] = {}
 
-# Arrays this library allocated and froze itself. Only their views may skip the defensive copy:
-# a caller's own read-only array could be flipped back to writeable by its owner.
-_OWNED: weakref.WeakValueDictionary[int, np.ndarray] = weakref.WeakValueDictionary()
+# Arrays this library allocated and froze itself: id(array) -> weak reference to it. Only their
+# views may skip the defensive copy: a caller's own read-only array could be flipped back to
+# writeable by its owner.
+# WHY a plain dict of callback-free weak references, not a `weakref.WeakValueDictionary` (until
+# 0.33): the dictionary's per-entry KeyedRef and its removal callback were most of what building a
+# small message cost (Zach, 2026-12-10, "why does building messages cost microseconds"). A dead
+# entry now stays until `_sweep_owned` drops it; it can never vouch for a new array that reuses its
+# id, because `_is_owned` checks the reference still points at that very array. Same answers, so
+# the same arrays are kept or copied. A sweep racing another thread's insert can at worst forget an
+# owned array, which then costs one defensive copy, never a shared writeable buffer.
+_OWNED: dict[int, weakref.ref[np.ndarray]] = {}
+_OWNED_SWEEP_FLOOR = 4096
+_owned_sweep_at = _OWNED_SWEEP_FLOOR
+_weak = weakref.ref
+_FLOAT64 = np.dtype(np.float64)
+_np_array = np.array
 
 
 def frozen_array(value: Any, dtype: Any = np.float64) -> np.ndarray:
@@ -41,11 +54,36 @@ def frozen_array(value: Any, dtype: Any = np.float64) -> np.ndarray:
     of another message's array). WHY: slicing a trajectory must stay O(1), never a copy.
     `dtype=None` keeps the input's dtype (labels, ints, bools in trajectory channels).
     """
-    if isinstance(value, np.ndarray) and (dtype is None or value.dtype == np.dtype(dtype)):
-        if not value.flags.writeable and _is_owned(value):
+    if isinstance(value, np.ndarray):
+        if (
+            (dtype is None or value.dtype == (_FLOAT64 if dtype is np.float64 else np.dtype(dtype)))
+            and not value.flags.writeable
+            and _is_owned(value)
+        ):
             return value
-    array = np.array(value, dtype=dtype, copy=True)
-    return freeze_new(array)
+    # WHY positional, and `np.array` copies by default: keyword parsing was a visible share here.
+    array = _np_array(value, dtype)
+    # freeze_new, inlined: this is the hot path of every message with an array.
+    array.setflags(False)  # WHY positional: half the cost of write=False (keyword parsing)
+    _OWNED[id(array)] = _weak(array)
+    if len(_OWNED) > _owned_sweep_at:
+        _sweep_owned()
+    return array
+
+
+class _Factory:
+    """Default of a hand-written ``__init__`` argument whose field has a ``default_factory``.
+
+    Prints as ``<factory>``, as the sentinel in a dataclass-generated ``__init__`` does, so
+    ``inspect.signature`` reads the same."""
+
+    __slots__ = ()
+
+    def __repr__(self) -> str:
+        return "<factory>"
+
+
+FACTORY = _Factory()
 
 
 def adopt(array: np.ndarray) -> np.ndarray:
@@ -92,8 +130,10 @@ def adopt(array: np.ndarray) -> np.ndarray:
 def freeze_new(array: np.ndarray) -> np.ndarray:
     """Freeze and own an array this library just made (or a view of a temporary only it holds),
     without copying or checking. Internal use only; callers outside go through `adopt`."""
-    array.setflags(write=False)
-    _OWNED[id(array)] = array
+    array.setflags(False)  # WHY positional: half the cost of write=False (keyword parsing)
+    _OWNED[id(array)] = _weak(array)
+    if len(_OWNED) > _owned_sweep_at:
+        _sweep_owned()
     return array
 
 
@@ -101,7 +141,17 @@ def _is_owned(array: np.ndarray) -> bool:
     root = array
     while isinstance(root.base, np.ndarray):
         root = root.base
-    return _OWNED.get(id(root)) is root
+    ref = _OWNED.get(id(root))
+    return ref is not None and ref() is root
+
+
+def _sweep_owned() -> None:
+    """Drop the entries of arrays that no longer exist; run when the registry doubles."""
+    global _owned_sweep_at
+    for key, ref in list(_OWNED.items()):
+        if ref() is None and _OWNED.get(key) is ref:
+            _OWNED.pop(key, None)
+    _owned_sweep_at = max(_OWNED_SWEEP_FLOOR, 2 * len(_OWNED))
 
 
 def optional_array(value: Any, dtype: Any = np.float64) -> np.ndarray | None:

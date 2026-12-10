@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from robot_msgs._core import FrozenDict, Msg, set_field
 from robot_msgs.robot._components import Components
 from robot_msgs.std import Header
+from robot_msgs.std.header import default_header
 
 
 @dataclass(frozen=True, eq=False, repr=False, kw_only=True)
@@ -34,7 +35,7 @@ class RobotConfig(Components, Msg):
     """
 
     components: Mapping[str, Msg] = field(default_factory=FrozenDict)
-    header: Header = field(default_factory=Header)
+    header: Header = field(default_factory=default_header)
     name: str = ""
 
     def __post_init__(self) -> None:

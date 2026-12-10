@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from robot_msgs._core import Msg, set_field
 from robot_msgs.control.device_address import DEVICE_ADDRESS_TYPES, DeviceAddress
 from robot_msgs.std import Header
+from robot_msgs.std.header import default_header
 
 CAN_BUS_STATES = ("active", "warning", "passive", "bus_off")
 """ISO 11898-1 fault confinement, as every CAN controller reports it: error-active, error-warning (a counter above 96),
@@ -71,7 +72,7 @@ class CanBusStatus(Msg):
     nominal_bitrate: float | None = None
     data_bitrate: float | None = None
     adapter: DeviceAddress | None = None
-    header: Header = field(default_factory=Header)
+    header: Header = field(default_factory=default_header)
 
     def __post_init__(self) -> None:
         if self.state not in CAN_BUS_STATES:

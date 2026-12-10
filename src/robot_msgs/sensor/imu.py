@@ -8,6 +8,7 @@ from typing import Any
 from robot_msgs._core import Array, Msg, optional_array, set_field
 from robot_msgs.geometry import Quaternion, Vector3
 from robot_msgs.std import Header
+from robot_msgs.std.header import default_header
 
 
 @dataclass(frozen=True, eq=False, repr=False, kw_only=True)
@@ -23,7 +24,7 @@ class Imu(Msg):
     orientation_covariance: Array | None = None
     angular_velocity_covariance: Array | None = None
     linear_acceleration_covariance: Array | None = None
-    header: Header = field(default_factory=Header)
+    header: Header = field(default_factory=default_header)
 
     def __post_init__(self) -> None:
         for name in (

@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from robot_msgs._core import Msg
 from robot_msgs.sensor.image import Image
 from robot_msgs.std import Header
+from robot_msgs.std.header import default_header
 
 
 @dataclass(frozen=True, eq=False, repr=False, kw_only=True)
@@ -24,7 +25,7 @@ class RgbdFrame(Msg):
 
     color: Image
     depth: Image
-    header: Header = field(default_factory=Header)
+    header: Header = field(default_factory=default_header)
 
     def __post_init__(self) -> None:
         for name in ("color", "depth"):

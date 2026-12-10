@@ -55,6 +55,7 @@ EXPERIMENT_FIELDS = {
 EXPERIMENT_MODES = frozenset(EXPERIMENT_FIELDS.values())
 SEQUENCE_CONTROLLER_MODES: tuple[str, ...] = ("limp", "hold", "move_by", "position")
 """The modes `JointCommandSequenceController` (0.3-0.7) runs; the rest need `JointCommandController`."""
+_FLOAT_FIELDS = ("position", "distance", "speed", "max_effort", "velocity")
 ALL_JOINTS = "*"
 """`JointCommand(joint=ALL_JOINTS, mode="stop")`: every joint the controller drives (limp / stop / brake only)."""
 
@@ -124,15 +125,22 @@ class JointCommand(Msg):
     d_axis_current: float | None = None
 
     def __post_init__(self) -> None:
-        set_field(self, "joint", str(self.joint))
+        # WHY exact-type checks before float()/str() (0.33): float(x)/str(x) of an exact float/str
+        # return x itself, so skipping the call changes nothing but the cost of every command.
+        _set = object.__setattr__
+        joint = self.joint
+        if type(joint) is not str:
+            joint = str(joint)
+            _set(self, "joint", joint)
         if self.mode not in MODES:
-            raise ValueError(f"JointCommand {self.joint}: mode {self.mode!r} is not one of {MODES}")
-        for name in ("position", "distance", "speed", "max_effort", "velocity"):
+            raise ValueError(f"JointCommand {joint}: mode {self.mode!r} is not one of {MODES}")
+        for name in _FLOAT_FIELDS:
             value = getattr(self, name)
-            if value is not None:
-                set_field(self, name, float(value))
-        set_field(self, "feedforward_effort", float(self.feedforward_effort))
-        owner = f"JointCommand {self.joint}"
+            if value is not None and type(value) is not float:
+                _set(self, name, float(value))
+        if type(self.feedforward_effort) is not float:
+            _set(self, "feedforward_effort", float(self.feedforward_effort))
+        owner = f"JointCommand {joint}"
         for name in ("stiffness", "damping"):
             value = getattr(self, name)
             if value is not None:

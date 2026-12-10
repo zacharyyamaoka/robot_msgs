@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 
 from robot_msgs._core import Msg, set_field
 from robot_msgs.std import Header
+from robot_msgs.std.header import default_header
 
 
 def _optional(name: str, value: object, *, low: float | None = None, positive: bool = False):
@@ -55,7 +56,7 @@ class CameraSettings(Msg):
     auto_white_balance: bool | None = None
     focus: float | None = None
     frame_rate: float | None = None
-    header: Header = field(default_factory=Header)
+    header: Header = field(default_factory=default_header)
 
     def __post_init__(self) -> None:
         set_field(

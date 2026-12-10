@@ -17,6 +17,7 @@ from robot_msgs._core import Msg, set_field
 from robot_msgs.geometry import Pose, PoseStamped
 from robot_msgs.geometry.vector3 import expect_type
 from robot_msgs.std import Header
+from robot_msgs.std.header import default_header
 
 
 @dataclass(frozen=True, eq=False, repr=False)
@@ -27,7 +28,7 @@ class Path(Msg):
     is refused: one path, one frame (bam_msgs v3: "all points should be for the same frame ID no?").
     """
 
-    header: Header = field(default_factory=Header)
+    header: Header = field(default_factory=default_header)
     poses: tuple[PoseStamped, ...] = ()
 
     def __post_init__(self) -> None:

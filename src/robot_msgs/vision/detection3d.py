@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 
 from robot_msgs._core import Msg, set_field
 from robot_msgs.std import Header
+from robot_msgs.std.header import default_header
 from robot_msgs.vision.bounding_box3d import BoundingBox3D
 from robot_msgs.vision.object_hypothesis_with_pose import ObjectHypothesisWithPose
 
@@ -14,7 +15,7 @@ from robot_msgs.vision.object_hypothesis_with_pose import ObjectHypothesisWithPo
 class Detection3D(Msg):
     """`results` are the class hypotheses for the box; `id` tracks the object across frames."""
 
-    header: Header = field(default_factory=Header)
+    header: Header = field(default_factory=default_header)
     results: tuple[ObjectHypothesisWithPose, ...] = ()
     bbox: BoundingBox3D
     id: str = ""

@@ -282,5 +282,11 @@ The full contract, what we keep from ROS and what we drop, and how to extend: [d
 env -u VIRTUAL_ENV uv run --directory /home/bam/robot_msgs --isolated --extra test python -m pytest -q
 ```
 
+What one message costs to build, per type (best-of-N µs, CPU and wall, with the load average):
+
+```bash
+env -u VIRTUAL_ENV uv run --directory /home/bam/robot_msgs --isolated python benchmarks/construction.py
+```
+
 Examples: `examples/tour.py` (above), `examples/ur5e_pick.py` (waypoints → minimum-jerk joint
 trajectory → tool pose trajectory through UR5e FK), `examples/gallery.py OUTDIR` (every plot).

@@ -9,6 +9,7 @@ from typing import Any
 
 from robot_msgs._core import FrozenDict, Msg, set_field
 from robot_msgs.std import Header
+from robot_msgs.std.header import default_header
 
 
 @dataclass(frozen=True, eq=False, repr=False, kw_only=True)
@@ -28,7 +29,7 @@ class BTBlackboard(Msg):
     tree_id: str = ""
     tick: int = 0
     entries: Mapping[str, str] = field(default_factory=FrozenDict)
-    header: Header = field(default_factory=Header)
+    header: Header = field(default_factory=default_header)
 
     def __post_init__(self) -> None:
         set_field(self, "tree_id", str(self.tree_id))

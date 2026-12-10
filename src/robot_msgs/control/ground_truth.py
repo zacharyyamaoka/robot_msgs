@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from collections.abc import Mapping
 from robot_msgs._core import Array, FrozenDict, Msg, frozen_array, optional_array, set_field
 from robot_msgs.std import Header
+from robot_msgs.std.header import default_header
 
 _OPTIONAL = ("velocity", "effort", "stop_effort")
 
@@ -49,7 +50,7 @@ class GroundTruth(Msg):
     stop_effort: Array | None = None
     source: str = ""
     meta: Mapping[str, float] = field(default_factory=dict)
-    header: Header = field(default_factory=Header)
+    header: Header = field(default_factory=default_header)
 
     def __post_init__(self) -> None:
         names = tuple(str(n) for n in self.name)

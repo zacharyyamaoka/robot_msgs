@@ -19,6 +19,7 @@ from robot_msgs.fiducial.fiducial_map import FiducialMap
 from robot_msgs.fiducial.fiducial_mount import FiducialMount
 from robot_msgs.geometry import Point, Pose, Quaternion
 from robot_msgs.std import Header
+from robot_msgs.std.header import default_header
 
 BoardLayout = Literal["grid", "charuco"]
 # WHY Rx(pi): the board frame is OpenCV's (origin at the top-left outer corner as printed, x right,
@@ -50,7 +51,7 @@ class FiducialBoard(Msg):
     ids: tuple[int, ...] | None = (
         None  # WHY None: the default depends on the size; a tuple after init
     )
-    header: Header = field(default_factory=Header)
+    header: Header = field(default_factory=default_header)
 
     def __post_init__(self) -> None:
         if self.layout not in ("grid", "charuco"):

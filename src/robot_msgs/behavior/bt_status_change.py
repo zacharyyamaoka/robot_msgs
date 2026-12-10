@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from robot_msgs._core import Msg, set_field
 from robot_msgs.behavior.bt_state import STATUSES
 from robot_msgs.std import Header
+from robot_msgs.std.header import default_header
 
 
 @dataclass(frozen=True, eq=False, repr=False, kw_only=True)
@@ -35,7 +36,7 @@ class BTStatusChange(Msg):
     kind: str = ""
     status: str
     previous_status: str = ""
-    header: Header = field(default_factory=Header)
+    header: Header = field(default_factory=default_header)
 
     def __post_init__(self) -> None:
         for name in ("tree_id", "node", "path", "kind"):

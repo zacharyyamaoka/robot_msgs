@@ -111,6 +111,14 @@ class JointState(Msg):
   out of `==` / `hash`, and `to_dict` writes them back, so an older reader re-saving a newer
   file loses nothing.
 - `robot_msgs.allclose(a, b)` compares messages approximately.
+- Construction cost (0.33; Zach, 2026-12-10, "why does building messages cost microseconds"): a
+  stamped message's default header is `std.header.default_header` (`Header()` without re-checking
+  its own defaults; a fresh object each time, never a shared one); the registry of arrays this
+  library froze is a plain dict of callback-free weak references, swept when it doubles (same
+  kept-or-copied answers as the `WeakValueDictionary` it replaced); `JointState` writes its own
+  `__init__` that sets each field once. Behaviour is pinned by `tests/test_construction_parity.py`
+  against what 0.32 built (repr, `to_dict`, pickle and ROS bytes, errors, flags, which inputs stay
+  views); `benchmarks/construction.py` times every hot type, `--src` times an older checkout.
 
 ## Packages and their v1 types
 

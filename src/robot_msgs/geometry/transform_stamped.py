@@ -8,13 +8,14 @@ from robot_msgs._core import Msg, set_field
 from robot_msgs.geometry.transform import Transform
 from robot_msgs.geometry.vector3 import expect_type
 from robot_msgs.std import Header
+from robot_msgs.std.header import default_header
 
 
 @dataclass(frozen=True, eq=False, repr=False)
 class TransformStamped(Msg):
     """``header.frame_id`` is the parent frame; `transform` maps `child_frame_id` into it."""
 
-    header: Header = field(default_factory=Header)
+    header: Header = field(default_factory=default_header)
     child_frame_id: str = ""
     transform: Transform = field(default_factory=Transform)
 

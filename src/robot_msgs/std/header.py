@@ -7,7 +7,9 @@ import time
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
-from robot_msgs._core import FrozenDict, Msg, set_field
+from robot_msgs._core import FrozenDict, Msg
+
+_isfinite = math.isfinite
 
 
 @dataclass(frozen=True, eq=False, repr=False)
@@ -34,18 +36,30 @@ class Header(Msg):
     meta: Mapping[str, str] = field(default_factory=FrozenDict)
 
     def __post_init__(self) -> None:
-        stamp = float(self.stamp)
-        if not math.isfinite(stamp):
+        # WHY the type checks before each conversion (0.33): every stamped message builds a Header,
+        # so the common exact-type case skips the call; float()/str() of an exact float/str return
+        # it unchanged, so the result is the same either way.
+        stamp = self.stamp
+        if type(stamp) is not float:
+            stamp = float(stamp)
+        if not _isfinite(stamp):
             raise ValueError(f"Header.stamp must be finite, got {stamp}")
-        set_field(self, "stamp", stamp)
-        set_field(self, "frame_id", str(self.frame_id))
-        for key, value in self.meta.items():
+        frame_id = self.frame_id
+        if type(frame_id) is not str:
+            frame_id = str(frame_id)
+        meta = self.meta
+        # A FrozenDict's own dict is read directly: Mapping.items() on it runs in Python.
+        items = meta._data if type(meta) is FrozenDict else meta
+        for key, value in items.items():
             if not isinstance(key, str) or not isinstance(value, str):
                 raise ValueError(
                     f"Header.meta maps str to str; got {key!r}: {value!r} "
                     "(spell numbers yourself, e.g. repr(x), so nothing is coerced silently)"
                 )
-        set_field(self, "meta", FrozenDict(self.meta))
+        _set = object.__setattr__
+        _set(self, "stamp", stamp)
+        _set(self, "frame_id", frame_id)
+        _set(self, "meta", FrozenDict(items))
 
     @classmethod
     def now(cls, frame_id: str = "") -> Header:
@@ -79,3 +93,25 @@ class Header(Msg):
 
     def time_shifted(self, seconds: float) -> Header:
         return self.replace(stamp=self.stamp + seconds)
+
+
+_new = object.__new__
+
+
+def default_header() -> Header:
+    """`Header()`, without running the constructor: the default `header` of every stamped message.
+
+    WHY (Zach, 2026-12-10, "why does building messages cost microseconds"): building the default
+    header through `Header()` was a third of what a JointState cost. The defaults are already valid,
+    so the checks are skipped; the fields are set in the same order, to the same values, so the
+    result equals `Header()` in repr, ``==``, hash, `to_dict`, pickle and ROS bytes. A fresh
+    object each call (never one shared instance): a shared header would change what pickle writes
+    for a list of messages.
+    """
+    header = _new(Header)
+    fields = header.__dict__
+    fields["stamp"] = 0.0
+    fields["frame_id"] = ""
+    fields["meta"] = FrozenDict()
+    return header
+

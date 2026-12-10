@@ -17,6 +17,7 @@ from robot_msgs.fiducial.fiducial_detection import checked_key, checked_length
 from robot_msgs.geometry import Pose
 from robot_msgs.geometry.vector3 import expect_type
 from robot_msgs.std import Header
+from robot_msgs.std.header import default_header
 
 
 def marker_object_points(marker_length: float) -> Array:
@@ -50,7 +51,7 @@ class FiducialMount(Msg):
     marker_length: float
     pose: Pose = field(default_factory=Pose)
     covariance: Array | None = None
-    header: Header = field(default_factory=Header)
+    header: Header = field(default_factory=default_header)
 
     def __post_init__(self) -> None:
         marker_id, dictionary = checked_key("FiducialMount", self.id, self.dictionary)

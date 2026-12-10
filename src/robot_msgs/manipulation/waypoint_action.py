@@ -25,6 +25,7 @@ from robot_msgs.manipulation.cartesian_limits import CartesianLimits
 from robot_msgs.manipulation.waypoint import LABELS, Waypoint, WaypointLabel
 from robot_msgs.sensor import JointState
 from robot_msgs.std import Header
+from robot_msgs.std.header import default_header
 from robot_msgs.trajectory import JointLimits
 
 if TYPE_CHECKING:
@@ -52,7 +53,7 @@ class WaypointAction(Msg):
     arm_limits: JointLimits | None = None
     hand_limits: JointLimits | None = None
     sync_target: str | None = None
-    header: Header = field(default_factory=Header)
+    header: Header = field(default_factory=default_header)
 
     def __post_init__(self) -> None:
         set_field(self, "waypoints", tuple(self.waypoints))

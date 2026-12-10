@@ -10,6 +10,7 @@ from robot_msgs.geometry import Pose, PoseStamped
 from robot_msgs.geometry.vector3 import expect_type
 from robot_msgs.manipulation._common import non_negative, positive
 from robot_msgs.std import Header
+from robot_msgs.std.header import default_header
 
 
 @dataclass(frozen=True, eq=False, repr=False, kw_only=True)
@@ -34,7 +35,7 @@ class GraspPose(Msg):
     pre_grasp_width: float | None = None
     score: float | None = None
     object_id: str = ""
-    header: Header = field(default_factory=Header)
+    header: Header = field(default_factory=default_header)
 
     def __post_init__(self) -> None:
         expect_type("GraspPose.pose", self.pose, Pose)

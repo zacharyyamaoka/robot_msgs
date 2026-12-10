@@ -58,6 +58,47 @@ def test_a_callers_read_only_array_is_still_copied():
     assert not np.shares_memory(msg.values, theirs)  # they could flip it writeable again
 
 
+# ── the ownership registry (0.33: callback-free weak references, swept when it doubles) ──────
+
+
+def test_a_stale_registry_entry_never_vouches_for_a_new_array_at_the_same_id():
+    import gc
+    import weakref
+
+    from robot_msgs import _core
+
+    theirs = np.arange(3.0)
+    theirs.setflags(write=False)
+    gone = frozen_array([1.0, 2.0])
+    dead = weakref.ref(gone)
+    del gone
+    gc.collect()
+    assert dead() is None
+    other = frozen_array([5.0])
+    try:
+        # what a reused id looks like: the entry under `theirs`'s id points elsewhere or at nothing
+        for stale in (dead, weakref.ref(other)):
+            _core._OWNED[id(theirs)] = stale
+            assert not _core._is_owned(theirs)
+            assert not np.shares_memory(Sample(values=theirs).values, theirs)
+    finally:
+        _core._OWNED.pop(id(theirs), None)
+
+
+def test_the_registry_is_swept_and_keeps_every_live_array_owned():
+    from robot_msgs import _core
+
+    keep = Sample(values=np.arange(10.0))
+    batch = [Sample(values=[float(i)]) for i in range(2 * _core._OWNED_SWEEP_FLOOR)]
+    assert len(_core._OWNED) <= _core._owned_sweep_at  # inserting past the mark swept
+    held = len(_core._OWNED)
+    del batch
+    _core._sweep_owned()
+    assert len(_core._OWNED) < held - _core._OWNED_SWEEP_FLOOR  # the dead entries are gone
+    view = keep.values[2:5]
+    assert frozen_array(view) is view
+
+
 # ── robot_msgs.adopt: the public no-copy door ────────────────────────────────
 
 

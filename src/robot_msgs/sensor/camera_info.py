@@ -8,6 +8,7 @@ import numpy as np
 
 from robot_msgs._core import Array, Msg, frozen_array, set_field
 from robot_msgs.std import Header
+from robot_msgs.std.header import default_header
 
 
 @dataclass(frozen=True, eq=False, repr=False, kw_only=True)
@@ -26,7 +27,7 @@ class CameraInfo(Msg):
     distortion_model: str = "plumb_bob"
     r: Array = field(default_factory=lambda: np.eye(3))
     p: Array | None = None  # WHY None: the default depends on k; always an array after init
-    header: Header = field(default_factory=Header)
+    header: Header = field(default_factory=default_header)
 
     def __post_init__(self) -> None:
         width, height = int(self.width), int(self.height)

@@ -18,6 +18,7 @@ from robot_msgs.fiducial.fiducial_detection import FiducialDetection
 from robot_msgs.fiducial.fiducial_pose import FiducialPose
 from robot_msgs.geometry.vector3 import expect_type
 from robot_msgs.std import Header
+from robot_msgs.std.header import default_header
 
 
 @dataclass(frozen=True, eq=False, repr=False, kw_only=True)
@@ -32,7 +33,7 @@ class FiducialArray(Msg):
       marker. Join them by `key` (`pose_of`, `detection_of`).
     """
 
-    header: Header = field(default_factory=Header)
+    header: Header = field(default_factory=default_header)
     detections: tuple[FiducialDetection, ...] = ()
     poses: tuple[FiducialPose, ...] = ()
 

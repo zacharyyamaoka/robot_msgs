@@ -30,6 +30,7 @@ import numpy as np
 
 from robot_msgs._core import Msg, frozen_array, optional_array, set_field, short_repr
 from robot_msgs.std import Header
+from robot_msgs.std.header import default_header
 from robot_msgs.trajectory.joint_trajectory import JointTrajectory
 from robot_msgs.trajectory.trajectory import Extrapolation
 
@@ -51,7 +52,7 @@ class CompliantJointTrajectory(Msg):
     tool_stiffness: np.ndarray | None = None
     tool_frame: str | None = None
     damping_ratio: float | None = None
-    header: Header = field(default_factory=Header)
+    header: Header = field(default_factory=default_header)
 
     def __post_init__(self) -> None:
         if not isinstance(self.trajectory, JointTrajectory):

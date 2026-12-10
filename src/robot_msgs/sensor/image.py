@@ -9,6 +9,7 @@ import numpy as np
 
 from robot_msgs._core import Array, Msg, frozen_array, set_field
 from robot_msgs.std import Header
+from robot_msgs.std.header import default_header
 
 IMAGE_ENCODINGS: dict[str, tuple[np.dtype, int]] = {
     "rgb8": (np.dtype(np.uint8), 3),
@@ -38,7 +39,7 @@ class Image(Msg):
 
     data: Array
     encoding: str
-    header: Header = field(default_factory=Header)
+    header: Header = field(default_factory=default_header)
 
     def __post_init__(self) -> None:
         encoding = str(self.encoding)

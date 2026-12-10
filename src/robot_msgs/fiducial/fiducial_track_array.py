@@ -12,6 +12,7 @@ from robot_msgs.fiducial._lookup import find, keys_of
 from robot_msgs.fiducial.fiducial_track import FiducialTrack
 from robot_msgs.geometry.vector3 import expect_type
 from robot_msgs.std import Header
+from robot_msgs.std.header import default_header
 
 
 @dataclass(frozen=True, eq=False, repr=False, kw_only=True)
@@ -19,7 +20,7 @@ class FiducialTrackArray(Msg):
     """`header.stamp` is the estimate's time, `header.frame_id` the frame every pose is in (the
     robot base, the world). One track per marker key."""
 
-    header: Header = field(default_factory=Header)
+    header: Header = field(default_factory=default_header)
     tracks: tuple[FiducialTrack, ...] = ()
 
     def __post_init__(self) -> None:

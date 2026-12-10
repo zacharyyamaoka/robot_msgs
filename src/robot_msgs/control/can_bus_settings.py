@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from robot_msgs._core import Msg, set_field
 from robot_msgs.control.can_bus_status import bitrate_or_none
 from robot_msgs.std import Header
+from robot_msgs.std.header import default_header
 
 _BITRATES = ("nominal_bitrate", "data_bitrate")
 _SWITCHES = ("fd", "termination")
@@ -34,7 +35,7 @@ class CanBusSettings(Msg):
     data_bitrate: float | None = None
     fd: bool | None = None
     termination: bool | None = None
-    header: Header = field(default_factory=Header)
+    header: Header = field(default_factory=default_header)
 
     def __post_init__(self) -> None:
         for name in _BITRATES:

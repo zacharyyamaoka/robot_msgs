@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 
 from robot_msgs._core import Msg, set_field
 from robot_msgs.std import Header
+from robot_msgs.std.header import default_header
 
 _FIELDS = ("max_effort", "max_velocity", "watchdog_timeout")
 
@@ -45,7 +46,7 @@ class ServoSettings(Msg):
     max_effort: float | None = None
     max_velocity: float | None = None
     watchdog_timeout: float | None = None
-    header: Header = field(default_factory=Header)
+    header: Header = field(default_factory=default_header)
 
     def __post_init__(self) -> None:
         for name in _FIELDS:

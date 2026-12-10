@@ -36,6 +36,7 @@ import numpy as np
 
 from robot_msgs._core import FrozenDict, Msg, set_field, time_tolerance
 from robot_msgs.std import Header
+from robot_msgs.std.header import default_header
 from robot_msgs.trajectory.joint_trajectory import JointTrajectory
 from robot_msgs.trajectory.trajectory import concatenate
 
@@ -141,7 +142,7 @@ class ConditionalJointTrajectory(Msg):
     trajectory: JointTrajectory
     triggers: tuple[TrajectoryTrigger, ...] = ()
     branches: tuple[TrajectoryBranch, ...] = ()
-    header: Header = field(default_factory=Header)
+    header: Header = field(default_factory=default_header)
 
     def __post_init__(self) -> None:
         if not isinstance(self.trajectory, JointTrajectory):

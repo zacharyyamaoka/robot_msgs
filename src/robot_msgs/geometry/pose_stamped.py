@@ -8,13 +8,14 @@ from robot_msgs._core import Msg
 from robot_msgs.geometry.pose import Pose
 from robot_msgs.geometry.vector3 import expect_type
 from robot_msgs.std import Header
+from robot_msgs.std.header import default_header
 
 
 @dataclass(frozen=True, eq=False, repr=False)
 class PoseStamped(Msg):
     """A pose with a frame and a time: ROS ``geometry_msgs/PoseStamped``."""
 
-    header: Header = field(default_factory=Header)
+    header: Header = field(default_factory=default_header)
     pose: Pose = field(default_factory=Pose)
 
     def __post_init__(self) -> None:

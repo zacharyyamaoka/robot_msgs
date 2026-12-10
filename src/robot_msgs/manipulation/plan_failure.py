@@ -15,6 +15,7 @@ from robot_msgs._core import Msg, set_field
 from robot_msgs.geometry.vector3 import expect_type
 from robot_msgs.manipulation.ik_failure import IKCheckResult, _float_or_nan
 from robot_msgs.std import Header
+from robot_msgs.std.header import default_header
 
 
 class PlanFailure(enum.StrEnum):
@@ -197,7 +198,7 @@ class PlanResult(Msg):
     unit: str = ""
     stage: str = ""
     planning_time: float = math.nan
-    header: Header = field(default_factory=Header)
+    header: Header = field(default_factory=default_header)
 
     def __post_init__(self) -> None:
         expect_type("PlanResult.header", self.header, Header)

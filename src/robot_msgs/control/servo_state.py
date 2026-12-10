@@ -13,10 +13,11 @@ from typing import Any
 
 import numpy as np
 
-from robot_msgs._core import Array, Msg, frozen_array, optional_array, set_field
+from robot_msgs._core import Array, Msg, frozen_array
 from robot_msgs.control.ground_truth import GroundTruth
 from robot_msgs.sensor import JointState
 from robot_msgs.std import Header
+from robot_msgs.std.header import default_header
 
 _OPTIONAL = ("velocity", "effort", "temperature", "voltage", "fault")
 
@@ -45,31 +46,37 @@ class ServoState(Msg):
     voltage: Array | None = None
     fault: Array | None = None
     seq: int = 0
-    header: Header = field(default_factory=Header)
+    header: Header = field(default_factory=default_header)
     truth: GroundTruth | None = None
 
     def __post_init__(self) -> None:
         if self.truth is not None and not isinstance(self.truth, GroundTruth):
             raise TypeError(f"ServoState.truth must be a GroundTruth or None, got {type(self.truth).__name__}")
-        names = tuple(str(n) for n in self.name)
-        duplicates = sorted({n for n in names if names.count(n) > 1})
-        if duplicates:
+        # WHY flat (0.33): built on every servo tick; same conversions, order and errors as before.
+        names = tuple(map(str, self.name))
+        count = len(names)
+        if count > 1 and len(set(names)) != count:
+            duplicates = sorted({n for n in names if names.count(n) > 1})
             raise ValueError(f"ServoState.name has duplicate names: {duplicates}")
-        set_field(self, "name", names)
-        set_field(self, "position", frozen_array(self.position))
+        _set = object.__setattr__
+        _set(self, "name", names)
+        position = frozen_array(self.position)
+        _set(self, "position", position)
+        columns = [("position", position)]
         for field_name in _OPTIONAL:
-            dtype = np.int64 if field_name == "fault" else np.float64
-            set_field(self, field_name, optional_array(getattr(self, field_name), dtype=dtype))
-        set_field(self, "seq", int(self.seq))
-        for field_name in ("position", *_OPTIONAL):
             values = getattr(self, field_name)
-            if values is None:
-                continue
+            if values is not None:
+                values = frozen_array(values, np.int64 if field_name == "fault" else np.float64)
+                _set(self, field_name, values)
+                columns.append((field_name, values))
+        seq = self.seq
+        _set(self, "seq", seq if type(seq) is int else int(seq))
+        for field_name, values in columns:
             if values.ndim != 1:
                 raise ValueError(f"ServoState.{field_name} must be 1-D, got shape {values.shape}")
-            if len(values) != len(names):
+            if len(values) != count:
                 raise ValueError(
-                    f"ServoState.{field_name} has {len(values)} values, name has {len(names)}"
+                    f"ServoState.{field_name} has {len(values)} values, name has {count}"
                 )
 
     def __len__(self) -> int:

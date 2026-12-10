@@ -21,6 +21,7 @@ from robot_msgs._core import Msg
 from robot_msgs.geometry import Pose
 from robot_msgs.sensor.camera_settings import CameraSettings
 from robot_msgs.std import Header
+from robot_msgs.std.header import default_header
 
 
 @dataclass(frozen=True, eq=False, repr=False, kw_only=True)
@@ -31,7 +32,7 @@ class CameraCommand(Msg):
 
     settings: CameraSettings = field(default_factory=CameraSettings)
     pose: Pose | None = None
-    header: Header = field(default_factory=Header)
+    header: Header = field(default_factory=default_header)
 
     def __post_init__(self) -> None:
         if not isinstance(self.settings, CameraSettings):

@@ -13,6 +13,7 @@ from robot_msgs.geometry import Transform
 from robot_msgs.sensor.camera_info import CameraInfo
 from robot_msgs.sensor.image import Image
 from robot_msgs.std import Header
+from robot_msgs.std.header import default_header
 
 
 @dataclass(frozen=True, eq=False, repr=False, kw_only=True)
@@ -26,7 +27,7 @@ class PointCloud(Msg):
 
     points: Array
     channels: Mapping[str, Array] = field(default_factory=dict)
-    header: Header = field(default_factory=Header)
+    header: Header = field(default_factory=default_header)
 
     def __post_init__(self) -> None:
         points = frozen_array(self.points, dtype=np.float32)
