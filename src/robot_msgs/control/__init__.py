@@ -59,6 +59,9 @@ from robot_msgs.control.device_address import (
     matches,
     parse_address_key,
 )
+# WHY after device_address: a CanBusStatus names its adapter by DeviceAddress (0.31).
+from robot_msgs.control.can_bus_status import CAN_BUS_STATES, CanBusStatus
+from robot_msgs.control.can_bus_settings import CanBusSettings
 from robot_msgs.control.hardware_interface import (
     BackendConfig,
     BackendUnavailable,
@@ -210,6 +213,9 @@ __all__ = [
     "Can",
     "Cpu",
     "DeviceAddress",
+    "CAN_BUS_STATES",
+    "CanBusSettings",
+    "CanBusStatus",
     "Ethernet",
     "Host",
     "Hwmon",

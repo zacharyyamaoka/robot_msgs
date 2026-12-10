@@ -23,6 +23,7 @@ from robot_msgs.compare import (
 )
 from robot_msgs.control import ServoSettings
 from robot_msgs.control import Block, Can, Cpu, Ethernet, Host, Hwmon, Memory, NetworkInterface, Pci, Serial, Usb
+from robot_msgs.control import CanBusSettings, CanBusStatus
 from robot_msgs.control import (
     Capture,
     Command,
@@ -468,6 +469,11 @@ EXAMPLES = [
     Ethernet(host="192.168.1.67", port=47911, mdns="d555-1234.local"),
     Can("272813EF", 11),
     Serial("/dev/serial/by-id/usb-mjbots_fdcanusb_272813EF-if00"),
+    # 0.31: a CAN adapter's bus status and settings (robot_models' can_bus contract)
+    CanBusStatus(state="warning", tx_error_count=97, rx_error_count=0, nominal_bitrate=1e6, data_bitrate=5e6,
+                 adapter=Usb(0x0483, 0x5740, serial="272813EF", port_path="7-1"),
+                 header=Header(1_761_600_000.0, "fdcanusb", meta={"lec": "3", "dlec": "7"})),
+    CanBusSettings(nominal_bitrate=1e6, data_bitrate=5e6, fd=True, termination=True),
     # 0.30: a computer and its own parts
     Host("bam-gpu"),
     Pci("0000:01:00.0"),
