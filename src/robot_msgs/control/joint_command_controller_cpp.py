@@ -61,6 +61,7 @@ from robot_msgs.control.joint_command_controller import (
     _JointView,
     _Run,
     default_follower,
+    refuse_current,
 )
 from robot_msgs.control.primitives import (
     Above,
@@ -393,6 +394,7 @@ class JointCommandControllerCpp(JointCommandController):
             unknown = sorted(set(joints) - set(self.joint_names))
             if unknown:
                 raise ValueError(f"unknown joints {unknown}")
+            refuse_current(sequence)
         except (ValueError, TypeError) as error:
             self._results[run_id] = JointCommandResult("rejected", str(error))
             return run_id

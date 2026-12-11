@@ -3027,18 +3027,19 @@
     "excitation",
     "levels",
     "hysteresis",
-    "d_axis_current"
+    "d_axis_current",
+    "q_axis_current"
    ],
    "hash_equal_to_rebuild": true,
-   "json": "{\"_type\": \"control/JointCommand\", \"d_axis_current\": null, \"damping\": null, \"distance\": null, \"excitation\": null, \"feedforward_effort\": 0.5, \"hysteresis\": null, \"joint\": \"j2\", \"levels\": null, \"limit\": null, \"max_effort\": 4.0, \"mode\": \"position\", \"position\": 1.9, \"rate\": null, \"speed\": 0.3, \"stiffness\": null, \"trajectory\": null, \"velocity\": null, \"via\": null}",
-   "pickle": "d9b29348ba71aa2640ba8923f05210e81fdf0c4a35787115d3cc9857ca3e2856",
-   "pickle_pair": "05be4c00193c1cfb2019879afb0875d7a014d2d5a73f712bf5dd0e4b856261aa",
+   "json": "{\"_type\": \"control/JointCommand\", \"d_axis_current\": null, \"damping\": null, \"distance\": null, \"excitation\": null, \"feedforward_effort\": 0.5, \"hysteresis\": null, \"joint\": \"j2\", \"levels\": null, \"limit\": null, \"max_effort\": 4.0, \"mode\": \"position\", \"position\": 1.9, \"q_axis_current\": null, \"rate\": null, \"speed\": 0.3, \"stiffness\": null, \"trajectory\": null, \"velocity\": null, \"via\": null}",
+   "pickle": "1eece2a30c8ce4f0a23b7e774365d9410a8b8c67d0eeb8a5c7595c0f77e512c3",
+   "pickle_pair": "558968a04ddb3a6c40e658becdbb96d8cb7eaeb8d535f2a543cc8bb6269a9d63",
    "repr": "JointCommand(joint='j2', mode='position', position=1.9, speed=0.3, max_effort=4.0, feedforward_effort=0.5)",
    "setattr": [
     "FrozenInstanceError",
     "cannot assign to field 'joint'"
    ],
-   "signature": "(*, joint: 'str', mode: 'Mode', position: 'float | None' = None, distance: 'float | None' = None, speed: 'float | None' = None, max_effort: 'float | None' = None, feedforward_effort: 'float' = 0.0, velocity: 'float | None' = None, trajectory: 'Any' = None, via: 'str | None' = None, stiffness: 'float | None' = None, damping: 'float | None' = None, rate: 'float | None' = None, limit: 'float | None' = None, excitation: 'Excitation | None' = None, levels: 'tuple[float, float] | None' = None, hysteresis: 'float | None' = None, d_axis_current: 'float | None' = None) -> None",
+   "signature": "(*, joint: 'str', mode: 'Mode', position: 'float | None' = None, distance: 'float | None' = None, speed: 'float | None' = None, max_effort: 'float | None' = None, feedforward_effort: 'float' = 0.0, velocity: 'float | None' = None, trajectory: 'Any' = None, via: 'str | None' = None, stiffness: 'float | None' = None, damping: 'float | None' = None, rate: 'float | None' = None, limit: 'float | None' = None, excitation: 'Excitation | None' = None, levels: 'tuple[float, float] | None' = None, hysteresis: 'float | None' = None, d_axis_current: 'float | None' = None, q_axis_current: 'float | None' = None) -> None",
    "type": "JointCommand"
   },
   "catalog/078/JointCommand": {
@@ -3070,18 +3071,19 @@
     "excitation",
     "levels",
     "hysteresis",
-    "d_axis_current"
+    "d_axis_current",
+    "q_axis_current"
    ],
    "hash_equal_to_rebuild": true,
-   "json": "{\"_type\": \"control/JointCommand\", \"d_axis_current\": null, \"damping\": null, \"distance\": null, \"excitation\": null, \"feedforward_effort\": 0.0, \"hysteresis\": null, \"joint\": \"j2\", \"levels\": null, \"limit\": null, \"max_effort\": 3.0, \"mode\": \"velocity\", \"position\": null, \"rate\": null, \"speed\": null, \"stiffness\": null, \"trajectory\": null, \"velocity\": -0.2, \"via\": null}",
-   "pickle": "93731689cbbe66f788bc4f7f89b7e9f3acec3ba7d6f334e766bec96345adb601",
-   "pickle_pair": "1dad699f9bebbf7a0ff6a4fbc89503ddba2a946781c84edf69ecc2e227603175",
+   "json": "{\"_type\": \"control/JointCommand\", \"d_axis_current\": null, \"damping\": null, \"distance\": null, \"excitation\": null, \"feedforward_effort\": 0.0, \"hysteresis\": null, \"joint\": \"j2\", \"levels\": null, \"limit\": null, \"max_effort\": 3.0, \"mode\": \"velocity\", \"position\": null, \"q_axis_current\": null, \"rate\": null, \"speed\": null, \"stiffness\": null, \"trajectory\": null, \"velocity\": -0.2, \"via\": null}",
+   "pickle": "4dedbf9d9ded05b391a87fa5a95c1ee0d347bdef85c2179f689efbb24abcbe20",
+   "pickle_pair": "02709c86b0c3e0a34db85b57bd64e69339ba990cda999954d10613e7b80d9238",
    "repr": "JointCommand(joint='j2', mode='velocity', max_effort=3.0, feedforward_effort=0.0, velocity=-0.2)",
    "setattr": [
     "FrozenInstanceError",
     "cannot assign to field 'joint'"
    ],
-   "signature": "(*, joint: 'str', mode: 'Mode', position: 'float | None' = None, distance: 'float | None' = None, speed: 'float | None' = None, max_effort: 'float | None' = None, feedforward_effort: 'float' = 0.0, velocity: 'float | None' = None, trajectory: 'Any' = None, via: 'str | None' = None, stiffness: 'float | None' = None, damping: 'float | None' = None, rate: 'float | None' = None, limit: 'float | None' = None, excitation: 'Excitation | None' = None, levels: 'tuple[float, float] | None' = None, hysteresis: 'float | None' = None, d_axis_current: 'float | None' = None) -> None",
+   "signature": "(*, joint: 'str', mode: 'Mode', position: 'float | None' = None, distance: 'float | None' = None, speed: 'float | None' = None, max_effort: 'float | None' = None, feedforward_effort: 'float' = 0.0, velocity: 'float | None' = None, trajectory: 'Any' = None, via: 'str | None' = None, stiffness: 'float | None' = None, damping: 'float | None' = None, rate: 'float | None' = None, limit: 'float | None' = None, excitation: 'Excitation | None' = None, levels: 'tuple[float, float] | None' = None, hysteresis: 'float | None' = None, d_axis_current: 'float | None' = None, q_axis_current: 'float | None' = None) -> None",
    "type": "JointCommand"
   },
   "catalog/079/Command": {
@@ -3103,9 +3105,9 @@
     "label"
    ],
    "hash_equal_to_rebuild": true,
-   "json": "{\"_type\": \"control/Command\", \"call\": \"\", \"commands\": [{\"_type\": \"control/JointCommand\", \"d_axis_current\": null, \"damping\": null, \"distance\": null, \"excitation\": null, \"feedforward_effort\": 0.0, \"hysteresis\": null, \"joint\": \"j2\", \"levels\": null, \"limit\": null, \"max_effort\": 3.0, \"mode\": \"hold\", \"position\": null, \"rate\": null, \"speed\": null, \"stiffness\": null, \"trajectory\": null, \"velocity\": null, \"via\": null}, {\"_type\": \"control/JointCommand\", \"d_axis_current\": null, \"damping\": null, \"distance\": null, \"excitation\": null, \"feedforward_effort\": 0.0, \"hysteresis\": null, \"joint\": \"c1\", \"levels\": null, \"limit\": null, \"max_effort\": null, \"mode\": \"stop\", \"position\": null, \"rate\": null, \"speed\": null, \"stiffness\": null, \"trajectory\": null, \"velocity\": null, \"via\": null}], \"label\": \"\", \"name\": \"home\", \"reduce\": {\"_type\": \"control/Reduce\", \"define\": 1.9967, \"expected\": null, \"joint\": \"j2\", \"other_tag\": null, \"side\": null, \"span\": null, \"span_tolerance\": null, \"tag\": \"touch:j2:home\", \"tolerance\": 0.001, \"verify\": false}}",
-   "pickle": "52420de070986eb96a2abf4b7cc05f14789761e9ddcdb5754a7b8b870daf1eee",
-   "pickle_pair": "ff19005f47556e1195b26cae5b29df11f98aa9ce218a5e792077d66176d11b81",
+   "json": "{\"_type\": \"control/Command\", \"call\": \"\", \"commands\": [{\"_type\": \"control/JointCommand\", \"d_axis_current\": null, \"damping\": null, \"distance\": null, \"excitation\": null, \"feedforward_effort\": 0.0, \"hysteresis\": null, \"joint\": \"j2\", \"levels\": null, \"limit\": null, \"max_effort\": 3.0, \"mode\": \"hold\", \"position\": null, \"q_axis_current\": null, \"rate\": null, \"speed\": null, \"stiffness\": null, \"trajectory\": null, \"velocity\": null, \"via\": null}, {\"_type\": \"control/JointCommand\", \"d_axis_current\": null, \"damping\": null, \"distance\": null, \"excitation\": null, \"feedforward_effort\": 0.0, \"hysteresis\": null, \"joint\": \"c1\", \"levels\": null, \"limit\": null, \"max_effort\": null, \"mode\": \"stop\", \"position\": null, \"q_axis_current\": null, \"rate\": null, \"speed\": null, \"stiffness\": null, \"trajectory\": null, \"velocity\": null, \"via\": null}], \"label\": \"\", \"name\": \"home\", \"reduce\": {\"_type\": \"control/Reduce\", \"define\": 1.9967, \"expected\": null, \"joint\": \"j2\", \"other_tag\": null, \"side\": null, \"span\": null, \"span_tolerance\": null, \"tag\": \"touch:j2:home\", \"tolerance\": 0.001, \"verify\": false}}",
+   "pickle": "b123a27a00deabfa2aa37039271c3d6056eefcddb12f147d21702640438780af",
+   "pickle_pair": "e4bc932448f3c402c4d47b868c05ba99352700a5ba05e9368a72f6d5d0ed7229",
    "repr": "Command(commands=(JointCommand(joint='j2', mode='hold', max_effort=3.0, feedforward_effort=0.0), JointCommand(joint='c1', mode='stop', feedforward_effort=0.0)), reduce=Reduce(joint='j2', tag='touch:j2:home', define=1.9967, tolerance=0.001, verify=False), name='home', call='', label='')",
    "setattr": [
     "FrozenInstanceError",
@@ -3944,9 +3946,9 @@
     "guard_policy"
    ],
    "hash_equal_to_rebuild": true,
-   "json": "sha256:71bc172f84a8f0ecd42abb662cc7660e12f48432988f8be52275d8f8a79b30fe:1636",
-   "pickle": "389ebe0a3c75aee654bead0ce1325480bd397b42d6351eaa996f1435fd70d53e",
-   "pickle_pair": "176254dc8c7f53d114599bf052a82fe795c019b7fb5bf938e47ea5644777debd",
+   "json": "sha256:6224a9c110a55604953814b5706dfdf6e98bba4dccf58ac1b1ee7c50303daa12:1684",
+   "pickle": "854c303695da52bd4d04775d6d2e3c6fc9a0151e1613b7c7df5ae00b1d2f6eee",
+   "pickle_pair": "b6cd8f2da9d02701300d59d446b54f7d54d5e7cd78c9d70a550f6805428d9b3f",
    "repr": "JointCommandSequence(steps=(Command(commands=(JointCommand(joint='j2', mode='move_by', distance=1.0, speed=0.2, max_effort=3.0, feedforward_effort=0.0),), name='seek', call='', label=''), Condition(until=(InCollision(joint='j2'),), mode='all', record=Record(joint='j2', tag='t', channel='position'), name='seek', call='', label=''), Command(commands=(JointCommand(joint='j2', mode='hold', max_effort=3.0, feedforward_effort=0.0),), reduce=Reduce(joint='j2', tag='t', define=1.99, tolerance=0.001, verify=False), name='', call='', label=''), Delay(seconds=0.2, name='', call='', label='')), name='home j2 from primitives', guard_policy='log')",
    "setattr": [
     "FrozenInstanceError",
@@ -4116,9 +4118,9 @@
     "define_position"
    ],
    "hash_equal_to_rebuild": true,
-   "json": "{\"_type\": \"control/JointCommandStep\", \"commands\": [{\"_type\": \"control/JointCommand\", \"d_axis_current\": null, \"damping\": null, \"distance\": null, \"excitation\": null, \"feedforward_effort\": 0.0, \"hysteresis\": null, \"joint\": \"j2\", \"levels\": null, \"limit\": null, \"max_effort\": 10.0, \"mode\": \"hold\", \"position\": null, \"rate\": null, \"speed\": null, \"stiffness\": null, \"trajectory\": null, \"velocity\": null, \"via\": null}, {\"_type\": \"control/JointCommand\", \"d_axis_current\": null, \"damping\": null, \"distance\": null, \"excitation\": null, \"feedforward_effort\": 0.0, \"hysteresis\": null, \"joint\": \"c1\", \"levels\": null, \"limit\": null, \"max_effort\": null, \"mode\": \"limp\", \"position\": null, \"rate\": null, \"speed\": null, \"stiffness\": null, \"trajectory\": null, \"velocity\": null, \"via\": null}], \"define_position\": {\"j2\": 1.9967}, \"done_when\": [{\"_type\": \"control/Stall\", \"dwell\": 0.2, \"joint\": \"j2\", \"lead\": 0.06, \"speed\": 0.01}, {\"_type\": \"control/Elapsed\", \"duration\": 5.0}], \"name\": \"define\", \"timeout\": 8.0}",
-   "pickle": "2eb294071ffb3a628ccc90ac3c0f069fcdd09ac067ca3e76985d869924a4dc2d",
-   "pickle_pair": "9c5e0a97742c5a5847b715868a568890d1adb04a128a99d4c91c5a94a3bb914f",
+   "json": "{\"_type\": \"control/JointCommandStep\", \"commands\": [{\"_type\": \"control/JointCommand\", \"d_axis_current\": null, \"damping\": null, \"distance\": null, \"excitation\": null, \"feedforward_effort\": 0.0, \"hysteresis\": null, \"joint\": \"j2\", \"levels\": null, \"limit\": null, \"max_effort\": 10.0, \"mode\": \"hold\", \"position\": null, \"q_axis_current\": null, \"rate\": null, \"speed\": null, \"stiffness\": null, \"trajectory\": null, \"velocity\": null, \"via\": null}, {\"_type\": \"control/JointCommand\", \"d_axis_current\": null, \"damping\": null, \"distance\": null, \"excitation\": null, \"feedforward_effort\": 0.0, \"hysteresis\": null, \"joint\": \"c1\", \"levels\": null, \"limit\": null, \"max_effort\": null, \"mode\": \"limp\", \"position\": null, \"q_axis_current\": null, \"rate\": null, \"speed\": null, \"stiffness\": null, \"trajectory\": null, \"velocity\": null, \"via\": null}], \"define_position\": {\"j2\": 1.9967}, \"done_when\": [{\"_type\": \"control/Stall\", \"dwell\": 0.2, \"joint\": \"j2\", \"lead\": 0.06, \"speed\": 0.01}, {\"_type\": \"control/Elapsed\", \"duration\": 5.0}], \"name\": \"define\", \"timeout\": 8.0}",
+   "pickle": "212f3071ad9e60baeca2580c794a593d823ccc2c87017f4a42055d2353db0c0f",
+   "pickle_pair": "a8151caf5f055d399eb0155b79d5334ba173f5e342a058648b2f439a4eed9e8b",
    "repr": "JointCommandStep(name='define', commands=(JointCommand(joint='j2', mode='hold', max_effort=10.0, feedforward_effort=0.0), JointCommand(joint='c1', mode='limp', feedforward_effort=0.0)), done_when=(Stall(joint='j2', lead=0.06, speed=0.01, dwell=0.2), Elapsed(duration=5.0)), timeout=8.0, define_position={'j2': 1.9967})",
    "setattr": [
     "FrozenInstanceError",
@@ -4146,9 +4148,9 @@
     "guard_policy"
    ],
    "hash_equal_to_rebuild": true,
-   "json": "sha256:6969ba315ce33af1fe184e2d4924ee3ea631ae8575cf14c8f8a04c5b0ad2f5ff:3025",
-   "pickle": "9badfa0cb47fca36d452fc99f05f5fdd4b59f08038af723b330c513c55742996",
-   "pickle_pair": "7cb3fc9aab19799d5bf32423b5ebd7c04e7b646ce8f936a07eb8597261e09fec",
+   "json": "sha256:a60c74c395e5446c54f3e660e319ec044373ea9d56a149016586535a808a339d:3169",
+   "pickle": "3c2d9cf038f9fcb6fc943bc0d0039caba1ad31514c46c65f13206c850dc1c44f",
+   "pickle_pair": "1f0189beaa05d9cb9c69f9e200477c533c929afa0000c5eab2329f76d2748b89",
    "repr": "JointCommandSequence(joint_names=('j2', 'c1'), steps=(JointCommandStep(name='settle', commands=(JointCommand(joint='j2', mode='limp', feedforward_effort=0.0), JointCommand(joint='c1', mode='limp', feedforward_effort=0.0)), done_when=(Elapsed(duration=3.0), Settled(joints=('j2', 'c1'), speed=0.01, dwell=0.5, measure='velocity')), timeout=10.0), JointCommandStep(name='seek stop', commands=(JointCommand(joint='j2', mode='move_by', distance=2.0, speed=0.15, max_effort=8.0, feedforward_effort=0.0), JointCommand(joint='c1', mode='hold', max_effort=6.0, feedforward_effort=0.0)), done_when=(Stall(joint='j2', lead=0.06, speed=0.01, dwell=0.2),), timeout=30.0, define_position={'j2': 1.9967}), JointCommandStep(name='home', commands=(JointCommand(joint='j2', mode='position', position=1.9, speed=0.3, max_effort=4.0, feedforward_effort=0.5), JointCommand(joint='c1', mode='hold', max_effort=6.0, feedforward_effort=0.0)), done_when=(Reached(joints=('j2',), tolerance=0.01, speed=0.01, dwell=0.05),), timeout=20.0)), name='home', max_speed=3.0, guard_policy='log')",
    "setattr": [
     "FrozenInstanceError",
@@ -13120,7 +13122,7 @@
   "joint_command/err_mode": {
    "error": [
     "ValueError",
-    "JointCommand j: mode 'fly' is not one of ('limp', 'hold', 'move_by', 'position', 'velocity', 'effort', 'stop', 'brake', 'define', 'follow', 'effort_ramp', 'excite', 'relay', 'heat')"
+    "JointCommand j: mode 'fly' is not one of ('limp', 'hold', 'move_by', 'position', 'velocity', 'effort', 'stop', 'brake', 'define', 'follow', 'effort_ramp', 'excite', 'relay', 'heat', 'current')"
    ]
   },
   "joint_command/err_speed": {
@@ -13158,12 +13160,13 @@
     "excitation",
     "levels",
     "hysteresis",
-    "d_axis_current"
+    "d_axis_current",
+    "q_axis_current"
    ],
    "hash_equal_to_rebuild": true,
-   "json": "{\"_type\": \"control/JointCommand\", \"d_axis_current\": null, \"damping\": 0.5, \"distance\": null, \"excitation\": null, \"feedforward_effort\": 0.0, \"hysteresis\": null, \"joint\": \"j\", \"levels\": null, \"limit\": null, \"max_effort\": 1.0, \"mode\": \"hold\", \"position\": null, \"rate\": null, \"speed\": null, \"stiffness\": 10.0, \"trajectory\": null, \"velocity\": null, \"via\": null}",
-   "pickle": "1af776335939013c8dcbb4c8daa81b53044f82ab92d6a1011d1f03ab014595d2",
-   "pickle_pair": "3462e9487cd9f782805258935b5c5481fe115b40029328339f589ec1405f510a",
+   "json": "{\"_type\": \"control/JointCommand\", \"d_axis_current\": null, \"damping\": 0.5, \"distance\": null, \"excitation\": null, \"feedforward_effort\": 0.0, \"hysteresis\": null, \"joint\": \"j\", \"levels\": null, \"limit\": null, \"max_effort\": 1.0, \"mode\": \"hold\", \"position\": null, \"q_axis_current\": null, \"rate\": null, \"speed\": null, \"stiffness\": 10.0, \"trajectory\": null, \"velocity\": null, \"via\": null}",
+   "pickle": "0cf00f3f19ced4a8ffed81b5b204b687cb5a05c40c20784a222fdb9d79c04b1e",
+   "pickle_pair": "74366d590215c38cb56dfa32fb015fb2daa1f79e17179022a6fb60360b45c3e9",
    "repr": "JointCommand(joint='j', mode='hold', max_effort=1.0, feedforward_effort=0.0, stiffness=10.0, damping=0.5)",
    "setattr": [
     "FrozenInstanceError",
@@ -13172,7 +13175,7 @@
    "sharing": {
     "pairs": []
    },
-   "signature": "(*, joint: 'str', mode: 'Mode', position: 'float | None' = None, distance: 'float | None' = None, speed: 'float | None' = None, max_effort: 'float | None' = None, feedforward_effort: 'float' = 0.0, velocity: 'float | None' = None, trajectory: 'Any' = None, via: 'str | None' = None, stiffness: 'float | None' = None, damping: 'float | None' = None, rate: 'float | None' = None, limit: 'float | None' = None, excitation: 'Excitation | None' = None, levels: 'tuple[float, float] | None' = None, hysteresis: 'float | None' = None, d_axis_current: 'float | None' = None) -> None",
+   "signature": "(*, joint: 'str', mode: 'Mode', position: 'float | None' = None, distance: 'float | None' = None, speed: 'float | None' = None, max_effort: 'float | None' = None, feedforward_effort: 'float' = 0.0, velocity: 'float | None' = None, trajectory: 'Any' = None, via: 'str | None' = None, stiffness: 'float | None' = None, damping: 'float | None' = None, rate: 'float | None' = None, limit: 'float | None' = None, excitation: 'Excitation | None' = None, levels: 'tuple[float, float] | None' = None, hysteresis: 'float | None' = None, d_axis_current: 'float | None' = None, q_axis_current: 'float | None' = None) -> None",
    "type": "JointCommand"
   },
   "joint_command/ints": {
@@ -13204,12 +13207,13 @@
     "excitation",
     "levels",
     "hysteresis",
-    "d_axis_current"
+    "d_axis_current",
+    "q_axis_current"
    ],
    "hash_equal_to_rebuild": true,
-   "json": "{\"_type\": \"control/JointCommand\", \"d_axis_current\": null, \"damping\": null, \"distance\": 1.0, \"excitation\": null, \"feedforward_effort\": 0.0, \"hysteresis\": null, \"joint\": \"j\", \"levels\": null, \"limit\": null, \"max_effort\": 3.0, \"mode\": \"move_by\", \"position\": null, \"rate\": null, \"speed\": 2.0, \"stiffness\": null, \"trajectory\": null, \"velocity\": null, \"via\": null}",
-   "pickle": "029443a74708afd6a99d28354bd20d32bd0216202c1ead34deedea5f6f684fd9",
-   "pickle_pair": "04be2d25acf6148c7e3bf915c4157aeea58c2c99f487f0ea412fc255904ae926",
+   "json": "{\"_type\": \"control/JointCommand\", \"d_axis_current\": null, \"damping\": null, \"distance\": 1.0, \"excitation\": null, \"feedforward_effort\": 0.0, \"hysteresis\": null, \"joint\": \"j\", \"levels\": null, \"limit\": null, \"max_effort\": 3.0, \"mode\": \"move_by\", \"position\": null, \"q_axis_current\": null, \"rate\": null, \"speed\": 2.0, \"stiffness\": null, \"trajectory\": null, \"velocity\": null, \"via\": null}",
+   "pickle": "0a3a32fd9457d717bffd41ccfa9b72dd82ef80a93182ebe6e5a2f1465400e853",
+   "pickle_pair": "016382db67f8251637712f4ac9336d8f66ce4212ea090f30923a025f69e06b6f",
    "repr": "JointCommand(joint='j', mode='move_by', distance=1.0, speed=2.0, max_effort=3.0, feedforward_effort=0.0)",
    "setattr": [
     "FrozenInstanceError",
@@ -13218,7 +13222,7 @@
    "sharing": {
     "pairs": []
    },
-   "signature": "(*, joint: 'str', mode: 'Mode', position: 'float | None' = None, distance: 'float | None' = None, speed: 'float | None' = None, max_effort: 'float | None' = None, feedforward_effort: 'float' = 0.0, velocity: 'float | None' = None, trajectory: 'Any' = None, via: 'str | None' = None, stiffness: 'float | None' = None, damping: 'float | None' = None, rate: 'float | None' = None, limit: 'float | None' = None, excitation: 'Excitation | None' = None, levels: 'tuple[float, float] | None' = None, hysteresis: 'float | None' = None, d_axis_current: 'float | None' = None) -> None",
+   "signature": "(*, joint: 'str', mode: 'Mode', position: 'float | None' = None, distance: 'float | None' = None, speed: 'float | None' = None, max_effort: 'float | None' = None, feedforward_effort: 'float' = 0.0, velocity: 'float | None' = None, trajectory: 'Any' = None, via: 'str | None' = None, stiffness: 'float | None' = None, damping: 'float | None' = None, rate: 'float | None' = None, limit: 'float | None' = None, excitation: 'Excitation | None' = None, levels: 'tuple[float, float] | None' = None, hysteresis: 'float | None' = None, d_axis_current: 'float | None' = None, q_axis_current: 'float | None' = None) -> None",
    "type": "JointCommand"
   },
   "joint_command/limp": {
@@ -13250,12 +13254,13 @@
     "excitation",
     "levels",
     "hysteresis",
-    "d_axis_current"
+    "d_axis_current",
+    "q_axis_current"
    ],
    "hash_equal_to_rebuild": true,
-   "json": "{\"_type\": \"control/JointCommand\", \"d_axis_current\": null, \"damping\": null, \"distance\": null, \"excitation\": null, \"feedforward_effort\": 0.0, \"hysteresis\": null, \"joint\": \"*\", \"levels\": null, \"limit\": null, \"max_effort\": null, \"mode\": \"limp\", \"position\": null, \"rate\": null, \"speed\": null, \"stiffness\": null, \"trajectory\": null, \"velocity\": null, \"via\": null}",
-   "pickle": "3c5c1aba936600c2bc459b91c9d007221c189a94f89636f5134667c56ae91c31",
-   "pickle_pair": "0cb67b94097e6a50318065837022f3e21dd8eac2e7f7d41f32399a86b05d75d8",
+   "json": "{\"_type\": \"control/JointCommand\", \"d_axis_current\": null, \"damping\": null, \"distance\": null, \"excitation\": null, \"feedforward_effort\": 0.0, \"hysteresis\": null, \"joint\": \"*\", \"levels\": null, \"limit\": null, \"max_effort\": null, \"mode\": \"limp\", \"position\": null, \"q_axis_current\": null, \"rate\": null, \"speed\": null, \"stiffness\": null, \"trajectory\": null, \"velocity\": null, \"via\": null}",
+   "pickle": "44a9a8462da36938c5c15399bd21640367b7f1b79c07f75a0e3ba9e36654bd80",
+   "pickle_pair": "a44e08885b88421de1185933244b9e43ae42146e9ae6ab31c9e3a6d8e5da4e16",
    "repr": "JointCommand(joint='*', mode='limp', feedforward_effort=0.0)",
    "setattr": [
     "FrozenInstanceError",
@@ -13264,7 +13269,7 @@
    "sharing": {
     "pairs": []
    },
-   "signature": "(*, joint: 'str', mode: 'Mode', position: 'float | None' = None, distance: 'float | None' = None, speed: 'float | None' = None, max_effort: 'float | None' = None, feedforward_effort: 'float' = 0.0, velocity: 'float | None' = None, trajectory: 'Any' = None, via: 'str | None' = None, stiffness: 'float | None' = None, damping: 'float | None' = None, rate: 'float | None' = None, limit: 'float | None' = None, excitation: 'Excitation | None' = None, levels: 'tuple[float, float] | None' = None, hysteresis: 'float | None' = None, d_axis_current: 'float | None' = None) -> None",
+   "signature": "(*, joint: 'str', mode: 'Mode', position: 'float | None' = None, distance: 'float | None' = None, speed: 'float | None' = None, max_effort: 'float | None' = None, feedforward_effort: 'float' = 0.0, velocity: 'float | None' = None, trajectory: 'Any' = None, via: 'str | None' = None, stiffness: 'float | None' = None, damping: 'float | None' = None, rate: 'float | None' = None, limit: 'float | None' = None, excitation: 'Excitation | None' = None, levels: 'tuple[float, float] | None' = None, hysteresis: 'float | None' = None, d_axis_current: 'float | None' = None, q_axis_current: 'float | None' = None) -> None",
    "type": "JointCommand"
   },
   "joint_command/position": {
@@ -13296,12 +13301,13 @@
     "excitation",
     "levels",
     "hysteresis",
-    "d_axis_current"
+    "d_axis_current",
+    "q_axis_current"
    ],
    "hash_equal_to_rebuild": true,
-   "json": "{\"_type\": \"control/JointCommand\", \"d_axis_current\": null, \"damping\": null, \"distance\": null, \"excitation\": null, \"feedforward_effort\": 0.0, \"hysteresis\": null, \"joint\": \"j\", \"levels\": null, \"limit\": null, \"max_effort\": 2.0, \"mode\": \"position\", \"position\": 0.1, \"rate\": null, \"speed\": 1.0, \"stiffness\": null, \"trajectory\": null, \"velocity\": null, \"via\": null}",
-   "pickle": "2bb6fda94437dfdbaec80c3d8a4f7f3021dac3ec7a7267ac24d93c34edda0fcb",
-   "pickle_pair": "c8549ed845f372492e076d1e73bfcd935cd4d46586910bf6364d0f3803277f95",
+   "json": "{\"_type\": \"control/JointCommand\", \"d_axis_current\": null, \"damping\": null, \"distance\": null, \"excitation\": null, \"feedforward_effort\": 0.0, \"hysteresis\": null, \"joint\": \"j\", \"levels\": null, \"limit\": null, \"max_effort\": 2.0, \"mode\": \"position\", \"position\": 0.1, \"q_axis_current\": null, \"rate\": null, \"speed\": 1.0, \"stiffness\": null, \"trajectory\": null, \"velocity\": null, \"via\": null}",
+   "pickle": "3c96c3b12cc7baf2724305030f216cfe822c81deeed5bbb1cf823065cb9c9a9c",
+   "pickle_pair": "5d718cfb1e3ed024bf424d6a9a0ce1c7f6cbff1969b281b7404c020911a17d0e",
    "repr": "JointCommand(joint='j', mode='position', position=0.1, speed=1.0, max_effort=2.0, feedforward_effort=0.0)",
    "setattr": [
     "FrozenInstanceError",
@@ -13310,7 +13316,7 @@
    "sharing": {
     "pairs": []
    },
-   "signature": "(*, joint: 'str', mode: 'Mode', position: 'float | None' = None, distance: 'float | None' = None, speed: 'float | None' = None, max_effort: 'float | None' = None, feedforward_effort: 'float' = 0.0, velocity: 'float | None' = None, trajectory: 'Any' = None, via: 'str | None' = None, stiffness: 'float | None' = None, damping: 'float | None' = None, rate: 'float | None' = None, limit: 'float | None' = None, excitation: 'Excitation | None' = None, levels: 'tuple[float, float] | None' = None, hysteresis: 'float | None' = None, d_axis_current: 'float | None' = None) -> None",
+   "signature": "(*, joint: 'str', mode: 'Mode', position: 'float | None' = None, distance: 'float | None' = None, speed: 'float | None' = None, max_effort: 'float | None' = None, feedforward_effort: 'float' = 0.0, velocity: 'float | None' = None, trajectory: 'Any' = None, via: 'str | None' = None, stiffness: 'float | None' = None, damping: 'float | None' = None, rate: 'float | None' = None, limit: 'float | None' = None, excitation: 'Excitation | None' = None, levels: 'tuple[float, float] | None' = None, hysteresis: 'float | None' = None, d_axis_current: 'float | None' = None, q_axis_current: 'float | None' = None) -> None",
    "type": "JointCommand"
   },
   "joint_state/bools": {

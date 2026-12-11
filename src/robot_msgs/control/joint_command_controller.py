@@ -56,6 +56,7 @@ import numpy as np
 from robot_msgs._core import FrozenDict
 from robot_msgs.control.joint_command import (
     ALL_JOINTS,
+    CURRENT_MODE_REASON,
     EXPERIMENT_MODES,
     EffortStall,
     Elapsed,
@@ -101,6 +102,16 @@ ZERO_BIN_RAD = math.radians(0.5)
 GoalStatus = Literal["done", "aborted", "preempted", "stopped", "rejected", "faulted"]
 ControllerStatus = Literal["idle", "executing", "done", "fault"]
 RecordedValue = tuple[float, str, RecordChannel, float]
+
+
+def refuse_current(sequence: JointCommandSequence) -> None:
+    """Raise ValueError if `sequence` carries a `current` command: that mode is a servo model's input, not a drive.
+
+    WHY refuse at submit, not drop at tick: a silently ignored current would leave the joint on its previous drive.
+    """
+    for primitive in sequence.primitives:
+        if isinstance(primitive, Command) and any(c.mode == "current" for c in primitive.commands):
+            raise ValueError(CURRENT_MODE_REASON)
 
 
 class Detector(Protocol):
@@ -1535,6 +1546,7 @@ class JointCommandController:
             unknown = sorted(set(joints) - set(self.joint_names))
             if unknown:
                 raise ValueError(f"unknown joints {unknown}")
+            refuse_current(sequence)
         except (ValueError, TypeError) as error:
             self._results[run_id] = JointCommandResult("rejected", str(error))
             return run_id

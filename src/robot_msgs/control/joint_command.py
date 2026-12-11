@@ -38,11 +38,11 @@ if TYPE_CHECKING:
 # from_dict reads the type hints at run time; a message under Any decodes by its "_type" key
 Mode = Literal[
     "limp", "hold", "move_by", "position", "velocity", "effort", "stop", "brake", "define", "follow",
-    "effort_ramp", "excite", "relay", "heat",
+    "effort_ramp", "excite", "relay", "heat", "current",
 ]
 MODES: tuple[str, ...] = (
     "limp", "hold", "move_by", "position", "velocity", "effort", "stop", "brake", "define", "follow",
-    "effort_ramp", "excite", "relay", "heat",
+    "effort_ramp", "excite", "relay", "heat", "current",
 )
 EXPERIMENT_FIELDS = {
     "rate": "effort_ramp",
@@ -53,6 +53,11 @@ EXPERIMENT_FIELDS = {
     "d_axis_current": "heat",
 }
 EXPERIMENT_MODES = frozenset(EXPERIMENT_FIELDS.values())
+CURRENT_MODE_REASON = (
+    "mode 'current' is a servo model's inner seam (a q-axis current into a physics model, robot_models PEP 0015); "
+    "no JointCommandController drives it"
+)
+"""Why a controller refuses a `current` command: it is what a firmware twin pushes into its model, not a drive."""
 SEQUENCE_CONTROLLER_MODES: tuple[str, ...] = ("limp", "hold", "move_by", "position")
 """The modes `JointCommandSequenceController` (0.3-0.7) runs; the rest need `JointCommandController`."""
 _FLOAT_FIELDS = ("position", "distance", "speed", "max_effort", "velocity")
@@ -103,6 +108,12 @@ class JointCommand(Msg):
     - `relay`: alternate between the low and high effort `levels` at `hysteresis` on either side of
       the initial position. Start high. A `RelaySwitches` Condition can end the experiment.
     - `heat`: request positive `d_axis_current` (A) with the axis stopped, for a backend that advertises it.
+
+    Since 0.36:
+
+    - `current`: a finite, signed `q_axis_current` (A), with an optional finite `d_axis_current` (A), into a
+      servo's physics model (robot_models' `servo_model`, PEP 0015). WHY: the servo's inner seam is the current
+      the firmware decides, and the motor model owns current -> torque. No controller drives it (they reject it).
     """
 
     joint: str
@@ -123,6 +134,7 @@ class JointCommand(Msg):
     levels: tuple[float, float] | None = None
     hysteresis: float | None = None
     d_axis_current: float | None = None
+    q_axis_current: float | None = None
 
     def __post_init__(self) -> None:
         # WHY exact-type checks before float()/str() (0.33): float(x)/str(x) of an exact float/str
@@ -156,6 +168,11 @@ class JointCommand(Msg):
                 raise ValueError(f"{owner}: via names a trajectory controller, for a follow only")
         if self.joint == ALL_JOINTS and self.mode not in ("limp", "stop", "brake"):
             raise ValueError(f"{owner}: only limp, stop and brake may name every joint")
+        if self.mode == "current":
+            self._validate_current(owner)
+            return
+        if self.q_axis_current is not None:
+            raise ValueError(f"{owner}.q_axis_current requires mode 'current'")
         for name, mode in EXPERIMENT_FIELDS.items():
             if getattr(self, name) is not None and self.mode != mode:
                 raise ValueError(f"{owner}.{name} requires mode {mode!r}")
@@ -189,6 +206,23 @@ class JointCommand(Msg):
             raise ValueError(f"{owner}: move_by needs a finite, non-zero distance")
         if self.mode == "position" and (self.position is None or not math.isfinite(self.position)):
             raise ValueError(f"{owner}: position mode needs a finite position")
+
+    def _validate_current(self, owner: str) -> None:
+        if self.feedforward_effort != 0.0 or self.max_effort is not None:
+            raise ValueError(f"{owner}: current only takes a q_axis_current and a d_axis_current")
+        for name, value in (("rate", self.rate), ("limit", self.limit), ("excitation", self.excitation),
+                            ("levels", self.levels), ("hysteresis", self.hysteresis)):
+            if value is not None:
+                raise ValueError(f"{owner}.{name} requires mode {EXPERIMENT_FIELDS[name]!r}")
+        if self.q_axis_current is None or not math.isfinite(float(self.q_axis_current)):
+            raise ValueError(f"{owner}.q_axis_current must be finite, got {self.q_axis_current!r}")
+        if type(self.q_axis_current) is not float:
+            set_field(self, "q_axis_current", float(self.q_axis_current))
+        if self.d_axis_current is not None:
+            if not math.isfinite(float(self.d_axis_current)):
+                raise ValueError(f"{owner}.d_axis_current must be finite, got {self.d_axis_current!r}")
+            if type(self.d_axis_current) is not float:
+                set_field(self, "d_axis_current", float(self.d_axis_current))
 
     def _validate_experiment(self, owner: str) -> None:
         if self.feedforward_effort != 0.0:
@@ -328,6 +362,11 @@ class JointCommand(Msg):
     def heat(cls, joint: str, d_axis_current: float) -> JointCommand:
         """Request d-axis current on a backend with explicit heat support."""
         return cls(joint=joint, mode="heat", d_axis_current=d_axis_current)
+
+    @classmethod
+    def current(cls, joint: str, q_axis_current: float, d_axis_current: float | None = None) -> JointCommand:
+        """A q-axis current (A), and optionally a d-axis current (A), into a servo model (PEP 0015)."""
+        return cls(joint=joint, mode="current", q_axis_current=q_axis_current, d_axis_current=d_axis_current)
 
     @classmethod
     def stop(cls, joint: str = ALL_JOINTS) -> JointCommand:
