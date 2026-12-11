@@ -12,6 +12,7 @@ import numpy as np
 import robot_msgs
 from robot_msgs._like_keras import catalogue
 from robot_msgs.control import ServoState
+from robot_msgs.sensor import Image
 from robot_msgs.std import Header
 
 REPO = Path(__file__).resolve().parents[1]
@@ -36,6 +37,14 @@ def test_spec_is_the_registry_and_the_round_trips() -> None:
     assert spec["adopt"](received) is received
     assert ("control/ServoState", "fault") in {tuple(pair) for pair in spec["int64_arrays"]}
     assert state.fault.dtype == np.int64  # what the table records
+
+
+def test_image_data_is_a_shaped_array() -> None:
+    """Image.data keeps the dtype and shape its encoding names, which the plain-array annotation does not say: the
+    table tells like_keras to carry both (its CONTRACT §15 A76)."""
+    spec = catalogue()
+    assert ("sensor/Image", "data") in {tuple(pair) for pair in spec["shaped_arrays"]}
+    assert Image(data=np.zeros((2, 3, 3), np.uint8), encoding="rgb8").data.dtype == np.uint8
 
 
 def test_the_spec_module_imports_no_like_keras() -> None:

@@ -30,4 +30,9 @@ def catalogue() -> dict[str, Any]:
         # __post_init__ coerces it), so a wire layout read from the annotation alone would send
         # float64.
         "int64_arrays": [("control/ServoState", "fault")],
+        # WHY listed (like_keras CONTRACT §15 A76, 2026-12-11): Image.data keeps the dtype its encoding
+        # names (uint8 for rgb8, uint16 for 16UC1, float32 for 32FC1) and its (H, W[, C]) shape, neither
+        # of which the annotation says; as a plain array it went as flat float64 and Image refused it
+        # on the way back (RobotDx's camera page, robot_drivers' D4 rung).
+        "shaped_arrays": [("sensor/Image", "data")],
     }
