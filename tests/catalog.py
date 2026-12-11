@@ -23,7 +23,7 @@ from robot_msgs.compare import (
 )
 from robot_msgs.control import ServoSettings
 from robot_msgs.control import Block, Can, Cpu, Ethernet, Host, Hwmon, Memory, NetworkInterface, Pci, Serial, Usb
-from robot_msgs.control import CanBusSettings, CanBusStatus, JointPhysics
+from robot_msgs.control import CanBusSettings, CanBusStatus, JointPhysics, SwitchCommand, SwitchSettings, SwitchState
 from robot_msgs.control import (
     Capture,
     Command,
@@ -1099,6 +1099,11 @@ if COMPLIANT_PLAN is not None:  # the CompliantJointTrajectory ruler block (see 
 # last: test_construction_parity keys catalogue examples by index, so an insert would rename every later example.
 EXAMPLES.append(JointPhysics(inertia_kg_m2=0.02, damping_nm_s_rad=0.05, coulomb_nm=0.1, gravity_nm=1.5,
                              gravity_bottom_rad=-1.5707963267948966, header=Header(1_761_600_000.0, "hinge")))
+
+# 0.35: robot_drivers' switch outside (a relay-switched light now; vacuum, air valve later). Appended last, as above.
+EXAMPLES.append(SwitchCommand(name=("lamps",), on=True, header=Header(1_761_600_000.0, "hyper_box")))
+EXAMPLES.append(SwitchState(name=("lamps",), on=False, header=Header(1_761_600_000.5, "hyper_box")))
+EXAMPLES.append(SwitchSettings(watchdog_timeout=10.0, header=Header(1_761_600_000.0, "lamps")))
 
 assert OUTCOME.violations, "the catalog's Outcome must carry a Violation to exemplify"
 assert LIMIT_VIOLATIONS, "the catalog's run must leave KIND_LIMITS somewhere to exemplify"

@@ -63,6 +63,7 @@ from robot_msgs.control.device_address import (
 from robot_msgs.control.can_bus_status import CAN_BUS_STATES, CanBusStatus
 from robot_msgs.control.can_bus_settings import CanBusSettings
 from robot_msgs.control.joint_physics import JointPhysics  # 0.34: robot_models' joint_model settings
+from robot_msgs.control.switch import SwitchCommand, SwitchSettings, SwitchState  # 0.35: robot_drivers' switch outside
 from robot_msgs.control.hardware_interface import (
     BackendConfig,
     BackendUnavailable,
@@ -218,6 +219,9 @@ __all__ = [
     "CanBusSettings",
     "CanBusStatus",
     "JointPhysics",
+    "SwitchCommand",
+    "SwitchSettings",
+    "SwitchState",
     "Ethernet",
     "Host",
     "Hwmon",

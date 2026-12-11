@@ -37,6 +37,10 @@ UNMAPPED = {
     # a joint model's physical parameters (0.34, robot_models' inner joint_model contract): ROS keeps a joint's
     # dynamics in URDF <dynamics>/<inertial>, not in a message
     "JointPhysics",
+    # a named, stamped on/off switch (0.35, robot_drivers' switch outside): std_msgs/Bool carries no name or header
+    "SwitchCommand",
+    "SwitchState",
+    "SwitchSettings",
     # 0.8 joint command primitives (Command / Delay / Condition and their hooks): a homing recipe is
     # data for the Joint Command Controller, ROS has no message for it (as for JointCommandSequence)
     "Command",
@@ -266,8 +270,8 @@ def test_catalog_is_split_into_mapped_and_unmapped():
     # the four DeviceAddress transports Usb, Ethernet, Can, Serial (0.28) make 159; a vendor-wide Usb pattern and
     # RgbdFrame (0.29) make 161; the seven computer-part addresses (Host, Pci, Block, NetworkInterface, Hwmon, Cpu, Memory;
     # 0.30) make 168; CanBusStatus and CanBusSettings (0.31) make 170;
-    # CameraCommand (0.32) makes 171; JointPhysics (0.34) makes 172.
-    assert len(MAPPED) + 172 == len(EXAMPLES)
+    # CameraCommand (0.32) makes 171; JointPhysics (0.34) makes 172; SwitchCommand, SwitchState and SwitchSettings (0.35) make 175.
+    assert len(MAPPED) + 175 == len(EXAMPLES)
 
 
 @pytest.mark.parametrize("msg", MAPPED, ids=lambda m: type(m).__name__)

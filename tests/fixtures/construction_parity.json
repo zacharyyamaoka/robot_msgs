@@ -12221,6 +12221,89 @@
    "signature": "(*, inertia_kg_m2: 'float | None' = None, damping_nm_s_rad: 'float | None' = None, coulomb_nm: 'float | None' = None, gravity_nm: 'float | None' = None, gravity_bottom_rad: 'float | None' = None, armature_kg_m2: 'float | None' = None, header: 'Header' = <factory>) -> None",
    "type": "JointPhysics"
   },
+  "catalog/208/SwitchCommand": {
+   "arrays": [],
+   "cdr": "unmapped:TypeError",
+   "delattr": [
+    "FrozenInstanceError",
+    "cannot delete field 'name'"
+   ],
+   "equal_to_deepcopy": true,
+   "equal_to_rebuild": true,
+   "equal_to_round_trip": true,
+   "equal_to_unpickled": true,
+   "fields": [
+    "name",
+    "on",
+    "header"
+   ],
+   "hash_equal_to_rebuild": true,
+   "json": "{\"_type\": \"control/SwitchCommand\", \"header\": {\"_type\": \"std/Header\", \"frame_id\": \"hyper_box\", \"meta\": {}, \"stamp\": 1761600000.0}, \"name\": [\"lamps\"], \"on\": true}",
+   "pickle": "563dbba5d57ec98a7ee9d7aaeb618ff80cd32c064a51798d4edb36112cf0220d",
+   "pickle_pair": "0a69fd0ad80289f0d36d82729c0c8ebb61b3578e26b584a554d5f86c988b200f",
+   "repr": "SwitchCommand(name=('lamps',), on=True, header=Header(stamp=1761600000.0, frame_id='hyper_box'))",
+   "setattr": [
+    "FrozenInstanceError",
+    "cannot assign to field 'name'"
+   ],
+   "signature": "(*, name: 'tuple[str, ...]', on: 'bool', header: 'Header' = <factory>) -> None",
+   "type": "SwitchCommand"
+  },
+  "catalog/209/SwitchState": {
+   "arrays": [],
+   "cdr": "unmapped:TypeError",
+   "delattr": [
+    "FrozenInstanceError",
+    "cannot delete field 'name'"
+   ],
+   "equal_to_deepcopy": true,
+   "equal_to_rebuild": true,
+   "equal_to_round_trip": true,
+   "equal_to_unpickled": true,
+   "fields": [
+    "name",
+    "on",
+    "header"
+   ],
+   "hash_equal_to_rebuild": true,
+   "json": "{\"_type\": \"control/SwitchState\", \"header\": {\"_type\": \"std/Header\", \"frame_id\": \"hyper_box\", \"meta\": {}, \"stamp\": 1761600000.5}, \"name\": [\"lamps\"], \"on\": false}",
+   "pickle": "0535077d3c52ac5d8efe708f8d47c7c7f309ab559ce14b0dcdc5a3b837f28fd0",
+   "pickle_pair": "7bf779a3d6181528ddfd673546c27199f56935d7c8fcdac29931ef832aa3fd8c",
+   "repr": "SwitchState(name=('lamps',), on=False, header=Header(stamp=1761600000.5, frame_id='hyper_box'))",
+   "setattr": [
+    "FrozenInstanceError",
+    "cannot assign to field 'name'"
+   ],
+   "signature": "(*, name: 'tuple[str, ...]', on: 'bool', header: 'Header' = <factory>) -> None",
+   "type": "SwitchState"
+  },
+  "catalog/210/SwitchSettings": {
+   "arrays": [],
+   "cdr": "unmapped:TypeError",
+   "delattr": [
+    "FrozenInstanceError",
+    "cannot delete field 'watchdog_timeout'"
+   ],
+   "equal_to_deepcopy": true,
+   "equal_to_rebuild": true,
+   "equal_to_round_trip": true,
+   "equal_to_unpickled": true,
+   "fields": [
+    "watchdog_timeout",
+    "header"
+   ],
+   "hash_equal_to_rebuild": true,
+   "json": "{\"_type\": \"control/SwitchSettings\", \"header\": {\"_type\": \"std/Header\", \"frame_id\": \"lamps\", \"meta\": {}, \"stamp\": 1761600000.0}, \"watchdog_timeout\": 10.0}",
+   "pickle": "952df190bbe1ff85265387eda81e59a597b2ea49e2d90807654d15ef778cb735",
+   "pickle_pair": "2f25b991d99becb5e8db68f5e861f74f1be705d4b2cef589410b5e56047b28f1",
+   "repr": "SwitchSettings(watchdog_timeout=10.0, header=Header(stamp=1761600000.0, frame_id='lamps'))",
+   "setattr": [
+    "FrozenInstanceError",
+    "cannot assign to field 'watchdog_timeout'"
+   ],
+   "signature": "(*, watchdog_timeout: 'float | None' = None, header: 'Header' = <factory>) -> None",
+   "type": "SwitchSettings"
+  },
   "header/bool": {
    "arrays": [],
    "cdr": "0001000001000000000000000100000000",
