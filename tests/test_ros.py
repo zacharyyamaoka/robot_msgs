@@ -216,6 +216,9 @@ UNMAPPED = {
     "LogRecord",
     "DiagnosticRecord",
     "Metrics",
+    # where a component is in its lifecycle / mode / activity machine (0.40): ROS 2 lifecycle_msgs/State has only the
+    # outer level
+    "ComponentStatus",
     # what a user asks and what the robot answers: ROS has no message for a user request stream
     "UserRequest",
     "TextRequest",
@@ -270,8 +273,9 @@ def test_catalog_is_split_into_mapped_and_unmapped():
     # the four DeviceAddress transports Usb, Ethernet, Can, Serial (0.28) make 159; a vendor-wide Usb pattern and
     # RgbdFrame (0.29) make 161; the seven computer-part addresses (Host, Pci, Block, NetworkInterface, Hwmon, Cpu, Memory;
     # 0.30) make 168; CanBusStatus and CanBusConfig (0.31) make 170;
-    # CameraCommand (0.32) makes 171; JointPhysics (0.34) makes 172; SwitchCommand, SwitchState and SwitchConfig (0.35) make 175.
-    assert len(MAPPED) + 175 == len(EXAMPLES)
+    # CameraCommand (0.32) makes 171; JointPhysics (0.34) makes 172; SwitchCommand, SwitchState and SwitchConfig (0.35) make 175;
+    # ComponentStatus (0.40) makes 176.
+    assert len(MAPPED) + 176 == len(EXAMPLES)
 
 
 @pytest.mark.parametrize("msg", MAPPED, ids=lambda m: type(m).__name__)

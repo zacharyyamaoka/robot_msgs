@@ -12308,6 +12308,80 @@
    "signature": "(*, watchdog_timeout: 'float | None' = None, header: 'Header' = <factory>) -> None",
    "type": "SwitchConfig"
   },
+  "catalog/211/CompressedImage": {
+   "arrays": [
+    {
+     "aligned": true,
+     "c_contiguous": true,
+     "dtype": "|u1",
+     "inplace_add": null,
+     "path": "data",
+     "setitem": null,
+     "shape": [
+      12
+     ],
+     "writeable": true
+    }
+   ],
+   "cdr": "0001000000e2ff6880b2e60e0f0000006f6273626f745f6f70746963616c0000050000006a706567000000000c000000ffd8ffe000104a464946ffd9",
+   "delattr": [
+    "FrozenInstanceError",
+    "cannot delete field 'data'"
+   ],
+   "equal_to_deepcopy": true,
+   "equal_to_rebuild": true,
+   "equal_to_round_trip": true,
+   "equal_to_unpickled": true,
+   "fields": [
+    "data",
+    "format",
+    "header"
+   ],
+   "hash_equal_to_rebuild": true,
+   "json": "{\"_type\": \"sensor/CompressedImage\", \"data\": {\"data\": [255, 216, 255, 224, 0, 16, 74, 70, 73, 70, 255, 217], \"dtype\": \"|u1\", \"shape\": [12]}, \"format\": \"jpeg\", \"header\": {\"_type\": \"std/Header\", \"frame_id\": \"obsbot_optical\", \"meta\": {}, \"stamp\": 1761600000.25}}",
+   "pickle": "ebfcbf9d724a965977f27feeba8ef6d0ab1ed5c56bf1c742b9129f124e1634f9",
+   "pickle_pair": "bf043cd39b8e87d7c684a4d611973414a9fe7a5339b139b8e0da0f8459c984ae",
+   "repr": "CompressedImage(data=uint8[12], format='jpeg', header=Header(stamp=1761600000.25, frame_id='obsbot_optical'))",
+   "setattr": [
+    "FrozenInstanceError",
+    "cannot assign to field 'data'"
+   ],
+   "signature": "(*, data: 'Array', format: 'str' = 'jpeg', header: 'Header' = <factory>) -> None",
+   "type": "CompressedImage"
+  },
+  "catalog/212/ComponentStatus": {
+   "arrays": [],
+   "cdr": "unmapped:TypeError",
+   "delattr": [
+    "FrozenInstanceError",
+    "cannot delete field 'header'"
+   ],
+   "equal_to_deepcopy": true,
+   "equal_to_rebuild": true,
+   "equal_to_round_trip": true,
+   "equal_to_unpickled": true,
+   "fields": [
+    "header",
+    "path",
+    "lifecycle",
+    "mode",
+    "leaf",
+    "activity",
+    "code",
+    "message"
+   ],
+   "hash_equal_to_rebuild": true,
+   "json": "{\"_type\": \"std/ComponentStatus\", \"activity\": \"running\", \"code\": \"homing.j2\", \"header\": {\"_type\": \"std/Header\", \"frame_id\": \"\", \"meta\": {\"joint\": \"j2\"}, \"stamp\": 1761600000.0}, \"leaf\": \"ready\", \"lifecycle\": \"active\", \"message\": \"homing J2, 3 of 5\", \"mode\": \"operational\", \"path\": \"cell.arm.j2\"}",
+   "pickle": "fc404e81be8733b95fb16c95de789d0ee397cad8a93699a0f8b41019482003cc",
+   "pickle_pair": "31770a1d7826174f57b26168c2644120297b3da2f24708b929d6abc3200371ab",
+   "repr": "ComponentStatus(header=Header(stamp=1761600000.0, frame_id='', meta={'joint': 'j2'}), path='cell.arm.j2', lifecycle='active', mode='operational', leaf='ready', activity='running', code='homing.j2', message='homing J2, 3 of 5')",
+   "setattr": [
+    "FrozenInstanceError",
+    "cannot assign to field 'header'"
+   ],
+   "signature": "(*, header: 'Header', path: 'str', lifecycle: 'str' = 'unconfigured', mode: 'str' = 'initialization', leaf: 'str' = '', activity: 'str' = 'idle', code: 'str' = '', message: 'str' = '') -> None",
+   "type": "ComponentStatus"
+  },
   "header/bool": {
    "arrays": [],
    "cdr": "0001000001000000000000000100000000",
@@ -15649,5 +15723,5 @@
   "python": "3.12",
   "rosbags": "0.11.9"
  },
- "written_by": "robot_msgs 0.37.0"
+ "written_by": "robot_msgs 0.40.0"
 }

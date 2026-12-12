@@ -8,8 +8,9 @@ from robot_msgs.std.header import Header
 # from this package, so Header must already exist when that import runs. The three records below
 # import robot_msgs.geometry too, for the same type check every message uses.
 from robot_msgs.std.color_rgba import ColorRGBA
+from robot_msgs.std.component_status import ComponentStatus
 from robot_msgs.std.diagnostic_record import DiagnosticRecord
 from robot_msgs.std.log_record import LogRecord
 from robot_msgs.std.metrics import Metrics
 
-__all__ = ["ColorRGBA", "DiagnosticRecord", "Header", "LogRecord", "Metrics"]
+__all__ = ["ColorRGBA", "ComponentStatus", "DiagnosticRecord", "Header", "LogRecord", "Metrics"]

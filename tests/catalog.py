@@ -123,7 +123,7 @@ from robot_msgs.manipulation import (
 from robot_msgs.robot import ObservedState, RobotConfig, RobotState
 from robot_msgs.sensor import CameraCommand, CameraInfo, CameraConfig, CompressedImage, Image, Imu, JointState, PointCloud, RgbdFrame
 from robot_msgs.shape import MeshResource, Plane, SolidPrimitive, fit_plane
-from robot_msgs.std import ColorRGBA, DiagnosticRecord, Header, LogRecord, Metrics
+from robot_msgs.std import ColorRGBA, ComponentStatus, DiagnosticRecord, Header, LogRecord, Metrics
 from robot_msgs.trajectory import (
     ArmParams,
     GraspParams,
@@ -1107,6 +1107,10 @@ EXAMPLES.append(SwitchConfig(watchdog_timeout=10.0, header=Header(1_761_600_000.
 # a UVC camera's own MJPEG frame (0.39): a JPEG starts FF D8 and ends FF D9
 EXAMPLES.append(CompressedImage(data=np.array([0xFF, 0xD8, 0xFF, 0xE0, 0, 16, 0x4A, 0x46, 0x49, 0x46, 0xFF, 0xD9], np.uint8),
                                 format="jpeg", header=Header(1_761_600_000.25, "obsbot_optical")))
+
+# a component's place in its three-level machine (0.40): active, operational, homing J2
+EXAMPLES.append(ComponentStatus(header=Header(1_761_600_000.0, meta={"joint": "j2"}), path="cell.arm.j2", lifecycle="active",
+                                mode="operational", leaf="ready", activity="running", code="homing.j2", message="homing J2, 3 of 5"))
 
 assert OUTCOME.violations, "the catalog's Outcome must carry a Violation to exemplify"
 assert LIMIT_VIOLATIONS, "the catalog's run must leave KIND_LIMITS somewhere to exemplify"
