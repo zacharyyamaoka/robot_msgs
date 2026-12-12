@@ -2,7 +2,7 @@
 
 ROS has no single message for this (sensor_msgs carries the two as separate Image topics, synchronised by the
 subscriber; realsense2_camera_msgs/RGBD and rtabmap_msgs/RGBDImage are driver packages), so it is unmapped, like
-CameraSettings.
+CameraConfig.
 
 WHY here (0.29): it was robot_models.interfaces.camera.RgbdFrame, proposed for robot_msgs.sensor in robot_models
 docs/peps/0005-part-outsides.md. like_keras records and transports only robot_msgs messages, so an RGBD camera's reads

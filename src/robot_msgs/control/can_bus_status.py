@@ -2,7 +2,7 @@
 bitrates, and which adapter it is.
 
 ROS has no standard message for this (can_msgs carries frames; ros2_socketcan keeps bus state in diagnostics), so it is
-unmapped, like ServoSettings. Asked for by robot_models' ``can_bus`` contract (Pendulum Milestone 1, 2026-12-10): the
+unmapped, like ServoConfig. Asked for by robot_models' ``can_bus`` contract (Pendulum Milestone 1, 2026-12-10): the
 mjbots fdcanusb is a part read through the like_keras component interface like every other part, so its read must be a
 robot_msgs message (like_keras records and transports only those).
 

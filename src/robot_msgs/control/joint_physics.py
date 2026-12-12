@@ -1,12 +1,12 @@
 """JointPhysics — a joint model's physical parameters: inertia, damping, Coulomb friction, gravity, armature.
 
 The settings of robot_models' inner `joint_model` contract (PEP 0011 there): what a firmware twin's physics model is
-configured with, never a real servo's settings (those are `ServoSettings`). Moved here unchanged from
+configured with, never a real servo's settings (those are `ServoConfig`). Moved here unchanged from
 `robot_models.interfaces.joint_model.JointModelSettings` (robot_models PEP 0013 step 2), so a joint model's `physics`
 port is a robot_msgs message with a wire layout and like_keras' DataRecorder records it.
 
 ROS has no message for this: a joint's dynamics live in URDF (`<inertial>`, `<dynamics damping friction>`), so it is
-unmapped, like ServoSettings.
+unmapped, like ServoConfig.
 """
 
 from __future__ import annotations

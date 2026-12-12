@@ -1,4 +1,4 @@
-"""SwitchCommand / SwitchState / SwitchSettings (0.35) — one on/off switch: switch it, what it reads back, its watchdog.
+"""SwitchCommand / SwitchState / SwitchConfig (0.35) — one on/off switch: switch it, what it reads back, its watchdog.
 
 The messages of robot_drivers' ``switch`` outside, one outside with kinds as cameras are (``switch/light`` now; a
 vacuum or an air valve on the same relay boards later). Moved here unchanged from driver_iot_relay's LightCommand /
@@ -7,7 +7,7 @@ LightState (2026-12-10), so like_keras records and transports a relay-switched p
 WHY on/off only (Zach, 2026-12-03, on the relay): "the object here is a hardware relay. so its very simple interface just
 supports on and off". A dimmer's ``level`` (0..1) can be added later without breaking ``on``.
 
-WHY SwitchSettings is a message here (as ServoSettings, 0.27): a settings dataclass with no wire layout is skipped by
+WHY SwitchConfig is a message here (as ServoConfig, 0.27): a settings dataclass with no wire layout is skipped by
 like_keras' DataRecorder on a part's `settings` / `configure` ports, and a driver's D1 codec converts all three.
 
 ROS has no message for a named, stamped switch (std_msgs/Bool carries neither), so these are unmapped.
@@ -19,7 +19,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Any
 
-from robot_msgs._core import Msg, set_field
+from robot_msgs._core import Msg, alias_name, set_field
 from robot_msgs.std import Header
 from robot_msgs.std.header import default_header
 
@@ -66,8 +66,8 @@ class SwitchState(Msg):
 
 
 @dataclass(frozen=True, eq=False, repr=False, kw_only=True)
-class SwitchSettings(Msg):
-    """Settings in effect on one switch from `header.stamp` on, `header.frame_id` the switch (or empty). `None` when
+class SwitchConfig(Msg):
+    """The configuration in effect on one switch from `header.stamp` on, `header.frame_id` the switch (or empty). `None` when
     not supported (a read) or to leave it as is (a configure).
 
     - `watchdog_timeout`: s; the device switches off on its own after this long without a command or keep-alive,
@@ -84,11 +84,16 @@ class SwitchSettings(Msg):
         if value is None:
             return
         if isinstance(value, bool):
-            raise TypeError("SwitchSettings.watchdog_timeout is a number, got a bool")
+            raise TypeError("SwitchConfig.watchdog_timeout is a number, got a bool")
         number = float(value)
         if not math.isfinite(number) or number < 0.0:
-            raise ValueError(f"SwitchSettings.watchdog_timeout must be finite and >= 0, got {number}")
+            raise ValueError(f"SwitchConfig.watchdog_timeout must be finite and >= 0, got {number}")
         set_field(self, "watchdog_timeout", number)
 
+# WHY an alias (0.37, Settings -> Config, Zach 2026-12-11: "settings are just configuration"): the same class under its
+# old name, and the old registry name still decodes. Remove once every user is swept to SwitchConfig.
+SwitchSettings = SwitchConfig
+alias_name("control/SwitchSettings", SwitchConfig.type_name)
 
-__all__ = ["SwitchCommand", "SwitchSettings", "SwitchState"]
+
+__all__ = ["SwitchCommand", "SwitchConfig", "SwitchState"]

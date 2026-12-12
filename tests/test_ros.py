@@ -22,16 +22,16 @@ from robot_msgs.vision import Detection2DArray, ObjectHypothesisWithPose
 
 UNMAPPED = {
     # capture settings: ROS drivers expose them as parameters, there is no message
-    "CameraSettings",
+    "CameraConfig",
     # an RGBD camera's one read (0.29): ROS publishes colour and depth as two Image topics; RGBD messages live in
     # driver packages (realsense2_camera_msgs/RGBD, rtabmap_msgs/RGBDImage), not the standard set
     "RgbdFrame",
     # servo board settings (effort cap, velocity limit, watchdog): ros2_control keeps them as hardware parameters
-    "ServoSettings",
+    "ServoConfig",
     # a CAN adapter's bus status and settings (0.31): ROS has no standard message (can_msgs carries frames;
     # ros2_socketcan keeps bus state in diagnostics and its settings as interface parameters)
     "CanBusStatus",
-    "CanBusSettings",
+    "CanBusConfig",
     # what a camera model is told for its next frame (0.32): exposure settings + the camera's pose; ROS has no message
     "CameraCommand",
     # a joint model's physical parameters (0.34, robot_models' inner joint_model contract): ROS keeps a joint's
@@ -40,7 +40,7 @@ UNMAPPED = {
     # a named, stamped on/off switch (0.35, robot_drivers' switch outside): std_msgs/Bool carries no name or header
     "SwitchCommand",
     "SwitchState",
-    "SwitchSettings",
+    "SwitchConfig",
     # 0.8 joint command primitives (Command / Delay / Condition and their hooks): a homing recipe is
     # data for the Joint Command Controller, ROS has no message for it (as for JointCommandSequence)
     "Command",
@@ -266,11 +266,11 @@ def test_catalog_is_split_into_mapped_and_unmapped():
     # PlanResult (0.16) make 134; GraspExpectation (0.17) makes 135; IKBranchRanking (0.18) makes 136; PlaneFit (0.19) makes 137;
     # CompliantJointTrajectory (0.20) makes 138; Path and the seven WaypointTrajectory types make 146;
     # GraspTolerance, GraspParams and a HandParams carrying one make 149; PointParams, PathTolerance
-    # and JointImpedance (Zach's 2026-12-05 contract changes) make 152; BTStatusChange and BTBlackboard (0.25) make 154; ServoSettings (0.27) makes 155;
+    # and JointImpedance (Zach's 2026-12-05 contract changes) make 152; BTStatusChange and BTBlackboard (0.25) make 154; ServoConfig (0.27) makes 155;
     # the four DeviceAddress transports Usb, Ethernet, Can, Serial (0.28) make 159; a vendor-wide Usb pattern and
     # RgbdFrame (0.29) make 161; the seven computer-part addresses (Host, Pci, Block, NetworkInterface, Hwmon, Cpu, Memory;
-    # 0.30) make 168; CanBusStatus and CanBusSettings (0.31) make 170;
-    # CameraCommand (0.32) makes 171; JointPhysics (0.34) makes 172; SwitchCommand, SwitchState and SwitchSettings (0.35) make 175.
+    # 0.30) make 168; CanBusStatus and CanBusConfig (0.31) make 170;
+    # CameraCommand (0.32) makes 171; JointPhysics (0.34) makes 172; SwitchCommand, SwitchState and SwitchConfig (0.35) make 175.
     assert len(MAPPED) + 175 == len(EXAMPLES)
 
 

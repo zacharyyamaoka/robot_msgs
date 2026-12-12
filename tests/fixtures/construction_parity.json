@@ -932,10 +932,10 @@
     "name"
    ],
    "hash_equal_to_rebuild": true,
-   "json": "{\"_type\": \"robot/RobotConfig\", \"components\": {\"camera\": {\"_type\": \"sensor/CameraSettings\", \"auto_exposure\": null, \"auto_white_balance\": null, \"exposure_time\": 0.01, \"focus\": null, \"frame_rate\": null, \"gain\": null, \"gamma\": null, \"header\": {\"_type\": \"std/Header\", \"frame_id\": \"\", \"meta\": {}, \"stamp\": 0.0}, \"white_balance\": null}}, \"header\": {\"_type\": \"std/Header\", \"frame_id\": \"\", \"meta\": {}, \"stamp\": 0.0}, \"name\": \"\"}",
-   "pickle": "213648eb33ebbb4536363151b23b79dd7edeb7bad90e7ea7b4c29cc57baa8b8c",
-   "pickle_pair": "bfa392c029afd31e23442379523fe1cc1e96cc6eafe92628aa39fccb47e79736",
-   "repr": "RobotConfig(components={'camera': CameraSettings(exposure_time=0.01)}, name='')",
+   "json": "{\"_type\": \"robot/RobotConfig\", \"components\": {\"camera\": {\"_type\": \"sensor/CameraConfig\", \"auto_exposure\": null, \"auto_white_balance\": null, \"color_enabled\": null, \"depth_enabled\": null, \"exposure_time\": 0.01, \"focus\": null, \"frame_rate\": null, \"gain\": null, \"gamma\": null, \"header\": {\"_type\": \"std/Header\", \"frame_id\": \"\", \"meta\": {}, \"stamp\": 0.0}, \"white_balance\": null}}, \"header\": {\"_type\": \"std/Header\", \"frame_id\": \"\", \"meta\": {}, \"stamp\": 0.0}, \"name\": \"\"}",
+   "pickle": "5ef932f411c1bfafe26a86eeb2c1c9a406679ea1d464dd74732ac74c3c049366",
+   "pickle_pair": "cf6772c26f3c6028da1411c1be8d24fe587e2505fc3ad57fe17be4491f8b1f35",
+   "repr": "RobotConfig(components={'camera': CameraConfig(exposure_time=0.01)}, name='')",
    "setattr": [
     "FrozenInstanceError",
     "cannot assign to field 'components'"
@@ -1268,7 +1268,7 @@
    "signature": "(*, state: 'str' = 'active', tx_frame_count: 'int | None' = None, rx_frame_count: 'int | None' = None, tx_error_count: 'int | None' = None, rx_error_count: 'int | None' = None, nominal_bitrate: 'float | None' = None, data_bitrate: 'float | None' = None, adapter: 'DeviceAddress | None' = None, header: 'Header' = <factory>) -> None",
    "type": "CanBusStatus"
   },
-  "catalog/033/CanBusSettings": {
+  "catalog/033/CanBusConfig": {
    "arrays": [],
    "cdr": "unmapped:TypeError",
    "delattr": [
@@ -1287,16 +1287,16 @@
     "header"
    ],
    "hash_equal_to_rebuild": true,
-   "json": "{\"_type\": \"control/CanBusSettings\", \"data_bitrate\": 5000000.0, \"fd\": true, \"header\": {\"_type\": \"std/Header\", \"frame_id\": \"\", \"meta\": {}, \"stamp\": 0.0}, \"nominal_bitrate\": 1000000.0, \"termination\": true}",
-   "pickle": "7f9a3f6edcec1d65a1d058a6648b4e6635de13a520c5cab050dd385ae27922cc",
-   "pickle_pair": "204926eedec27805ead1c8353a0f474dab86a98c10fb90d3705f63585e20c383",
-   "repr": "CanBusSettings(nominal_bitrate=1000000.0, data_bitrate=5000000.0, fd=True, termination=True)",
+   "json": "{\"_type\": \"control/CanBusConfig\", \"data_bitrate\": 5000000.0, \"fd\": true, \"header\": {\"_type\": \"std/Header\", \"frame_id\": \"\", \"meta\": {}, \"stamp\": 0.0}, \"nominal_bitrate\": 1000000.0, \"termination\": true}",
+   "pickle": "1be0dd5bfef69c86da1a754ada2fa6f69a88fa1598b24b4e35ecf8b6f9d2327b",
+   "pickle_pair": "e89e708dc9891df80aed56213e384e3682d18cfedeffa116ebd5cf2860cb1cf2",
+   "repr": "CanBusConfig(nominal_bitrate=1000000.0, data_bitrate=5000000.0, fd=True, termination=True)",
    "setattr": [
     "FrozenInstanceError",
     "cannot assign to field 'nominal_bitrate'"
    ],
    "signature": "(*, nominal_bitrate: 'float | None' = None, data_bitrate: 'float | None' = None, fd: 'bool | None' = None, termination: 'bool | None' = None, header: 'Header' = <factory>) -> None",
-   "type": "CanBusSettings"
+   "type": "CanBusConfig"
   },
   "catalog/034/CameraCommand": {
    "arrays": [],
@@ -1315,15 +1315,15 @@
     "header"
    ],
    "hash_equal_to_rebuild": true,
-   "json": "{\"_type\": \"sensor/CameraCommand\", \"header\": {\"_type\": \"std/Header\", \"frame_id\": \"overhead_optical\", \"meta\": {}, \"stamp\": 1761600000.0}, \"pose\": {\"_type\": \"geometry/Pose\", \"orientation\": {\"_type\": \"geometry/Quaternion\", \"w\": 1.0, \"x\": 0.0, \"y\": 0.0, \"z\": 0.0}, \"position\": {\"_type\": \"geometry/Point\", \"x\": 0.1, \"y\": 0.0, \"z\": 0.5}}, \"settings\": {\"_type\": \"sensor/CameraSettings\", \"auto_exposure\": null, \"auto_white_balance\": null, \"exposure_time\": 0.004, \"focus\": null, \"frame_rate\": null, \"gain\": 6.0, \"gamma\": null, \"header\": {\"_type\": \"std/Header\", \"frame_id\": \"\", \"meta\": {}, \"stamp\": 0.0}, \"white_balance\": null}}",
-   "pickle": "d497772025f3dc1748fab6449fb6e61410b12b8604a2d92a3f5cb57e94d7341e",
-   "pickle_pair": "38f5dc663a544279ff6a09ffc3bea176928e5117a6b06c6a9d4afcff573c544b",
-   "repr": "CameraCommand(settings=CameraSettings(exposure_time=0.004, gain=6.0), pose=Pose(position=Point(x=0.1, y=0.0, z=0.5)), header=Header(stamp=1761600000.0, frame_id='overhead_optical'))",
+   "json": "{\"_type\": \"sensor/CameraCommand\", \"header\": {\"_type\": \"std/Header\", \"frame_id\": \"overhead_optical\", \"meta\": {}, \"stamp\": 1761600000.0}, \"pose\": {\"_type\": \"geometry/Pose\", \"orientation\": {\"_type\": \"geometry/Quaternion\", \"w\": 1.0, \"x\": 0.0, \"y\": 0.0, \"z\": 0.0}, \"position\": {\"_type\": \"geometry/Point\", \"x\": 0.1, \"y\": 0.0, \"z\": 0.5}}, \"settings\": {\"_type\": \"sensor/CameraConfig\", \"auto_exposure\": null, \"auto_white_balance\": null, \"color_enabled\": null, \"depth_enabled\": null, \"exposure_time\": 0.004, \"focus\": null, \"frame_rate\": null, \"gain\": 6.0, \"gamma\": null, \"header\": {\"_type\": \"std/Header\", \"frame_id\": \"\", \"meta\": {}, \"stamp\": 0.0}, \"white_balance\": null}}",
+   "pickle": "a0feeec170e7a1d3c42f590017549b464ce86a816ea8f776af7d8cccca020a0f",
+   "pickle_pair": "385b885c70ff8904bb4d0d9530a749cad07684a34d5712e106e8e1380ba6dbe0",
+   "repr": "CameraCommand(settings=CameraConfig(exposure_time=0.004, gain=6.0), pose=Pose(position=Point(x=0.1, y=0.0, z=0.5)), header=Header(stamp=1761600000.0, frame_id='overhead_optical'))",
    "setattr": [
     "FrozenInstanceError",
     "cannot assign to field 'settings'"
    ],
-   "signature": "(*, settings: 'CameraSettings' = <factory>, pose: 'Pose | None' = None, header: 'Header' = <factory>) -> None",
+   "signature": "(*, settings: 'CameraConfig' = <factory>, pose: 'Pose | None' = None, header: 'Header' = <factory>) -> None",
    "type": "CameraCommand"
   },
   "catalog/035/Host": {
@@ -1509,7 +1509,7 @@
    "signature": "(node: 'int | None' = None) -> None",
    "type": "Memory"
   },
-  "catalog/042/CameraSettings": {
+  "catalog/042/CameraConfig": {
    "arrays": [],
    "cdr": "unmapped:TypeError",
    "delattr": [
@@ -1529,21 +1529,23 @@
     "auto_white_balance",
     "focus",
     "frame_rate",
+    "color_enabled",
+    "depth_enabled",
     "header"
    ],
    "hash_equal_to_rebuild": true,
-   "json": "{\"_type\": \"sensor/CameraSettings\", \"auto_exposure\": false, \"auto_white_balance\": false, \"exposure_time\": 0.008, \"focus\": 120.0, \"frame_rate\": 30.0, \"gain\": 6.0, \"gamma\": 1.0, \"header\": {\"_type\": \"std/Header\", \"frame_id\": \"camera_color_optical_frame\", \"meta\": {}, \"stamp\": 1761600000.0}, \"white_balance\": 4500.0}",
-   "pickle": "96ba1b68301f6a7c8fc3b5a9f2e7812f7e50290ef20e84ba551c22e68c7076b7",
-   "pickle_pair": "7a7df7ba6f8491e2cd8435fc5ed431799d9a11646429bf29c51d2d64f7f2d76a",
-   "repr": "CameraSettings(exposure_time=0.008, gain=6.0, white_balance=4500.0, gamma=1.0, auto_exposure=False, auto_white_balance=False, focus=120.0, frame_rate=30.0, header=Header(stamp=1761600000.0, frame_id='camera_color_optical_frame'))",
+   "json": "{\"_type\": \"sensor/CameraConfig\", \"auto_exposure\": false, \"auto_white_balance\": false, \"color_enabled\": null, \"depth_enabled\": null, \"exposure_time\": 0.008, \"focus\": 120.0, \"frame_rate\": 30.0, \"gain\": 6.0, \"gamma\": 1.0, \"header\": {\"_type\": \"std/Header\", \"frame_id\": \"camera_color_optical_frame\", \"meta\": {}, \"stamp\": 1761600000.0}, \"white_balance\": 4500.0}",
+   "pickle": "ea81bb566d8c27c825f4375c5255b61730abcdcd418bd779d2af92193810bdc4",
+   "pickle_pair": "05f4d98919d0a933c445d9bb89a3fd89b0768ba0ba63a6432c9b32115342b1f3",
+   "repr": "CameraConfig(exposure_time=0.008, gain=6.0, white_balance=4500.0, gamma=1.0, auto_exposure=False, auto_white_balance=False, focus=120.0, frame_rate=30.0, header=Header(stamp=1761600000.0, frame_id='camera_color_optical_frame'))",
    "setattr": [
     "FrozenInstanceError",
     "cannot assign to field 'exposure_time'"
    ],
-   "signature": "(*, exposure_time: 'float | None' = None, gain: 'float | None' = None, white_balance: 'float | None' = None, gamma: 'float | None' = None, auto_exposure: 'bool | None' = None, auto_white_balance: 'bool | None' = None, focus: 'float | None' = None, frame_rate: 'float | None' = None, header: 'Header' = <factory>) -> None",
-   "type": "CameraSettings"
+   "signature": "(*, exposure_time: 'float | None' = None, gain: 'float | None' = None, white_balance: 'float | None' = None, gamma: 'float | None' = None, auto_exposure: 'bool | None' = None, auto_white_balance: 'bool | None' = None, focus: 'float | None' = None, frame_rate: 'float | None' = None, color_enabled: 'bool | None' = None, depth_enabled: 'bool | None' = None, header: 'Header' = <factory>) -> None",
+   "type": "CameraConfig"
   },
-  "catalog/043/ServoSettings": {
+  "catalog/043/ServoConfig": {
    "arrays": [],
    "cdr": "unmapped:TypeError",
    "delattr": [
@@ -1561,16 +1563,16 @@
     "header"
    ],
    "hash_equal_to_rebuild": true,
-   "json": "{\"_type\": \"control/ServoSettings\", \"header\": {\"_type\": \"std/Header\", \"frame_id\": \"hinge\", \"meta\": {}, \"stamp\": 1761600000.0}, \"max_effort\": 2.0, \"max_velocity\": 12.5, \"watchdog_timeout\": 0.1}",
-   "pickle": "0678f78ae1cce6716d7c9a9c6210592934c022561a66f956032e1a92471293e6",
-   "pickle_pair": "9ae4a4b7e052a91f0db7511600015f16099574961502475656ff78a682b4e267",
-   "repr": "ServoSettings(max_effort=2.0, max_velocity=12.5, watchdog_timeout=0.1, header=Header(stamp=1761600000.0, frame_id='hinge'))",
+   "json": "{\"_type\": \"control/ServoConfig\", \"header\": {\"_type\": \"std/Header\", \"frame_id\": \"hinge\", \"meta\": {}, \"stamp\": 1761600000.0}, \"max_effort\": 2.0, \"max_velocity\": 12.5, \"watchdog_timeout\": 0.1}",
+   "pickle": "9061e530248427e2c3e444bbdb21687c8e1c229583892aa91ba31b794095417c",
+   "pickle_pair": "875523a354999bbee3c2053856efb6ad970c4e00fbb74c42c470e43b8695faf2",
+   "repr": "ServoConfig(max_effort=2.0, max_velocity=12.5, watchdog_timeout=0.1, header=Header(stamp=1761600000.0, frame_id='hinge'))",
    "setattr": [
     "FrozenInstanceError",
     "cannot assign to field 'max_effort'"
    ],
    "signature": "(*, max_effort: 'float | None' = None, max_velocity: 'float | None' = None, watchdog_timeout: 'float | None' = None, header: 'Header' = <factory>) -> None",
-   "type": "ServoSettings"
+   "type": "ServoConfig"
   },
   "catalog/044/FiducialDetection": {
    "arrays": [
@@ -12279,7 +12281,7 @@
    "signature": "(*, name: 'tuple[str, ...]', on: 'bool', header: 'Header' = <factory>) -> None",
    "type": "SwitchState"
   },
-  "catalog/210/SwitchSettings": {
+  "catalog/210/SwitchConfig": {
    "arrays": [],
    "cdr": "unmapped:TypeError",
    "delattr": [
@@ -12295,16 +12297,16 @@
     "header"
    ],
    "hash_equal_to_rebuild": true,
-   "json": "{\"_type\": \"control/SwitchSettings\", \"header\": {\"_type\": \"std/Header\", \"frame_id\": \"lamps\", \"meta\": {}, \"stamp\": 1761600000.0}, \"watchdog_timeout\": 10.0}",
-   "pickle": "952df190bbe1ff85265387eda81e59a597b2ea49e2d90807654d15ef778cb735",
-   "pickle_pair": "2f25b991d99becb5e8db68f5e861f74f1be705d4b2cef589410b5e56047b28f1",
-   "repr": "SwitchSettings(watchdog_timeout=10.0, header=Header(stamp=1761600000.0, frame_id='lamps'))",
+   "json": "{\"_type\": \"control/SwitchConfig\", \"header\": {\"_type\": \"std/Header\", \"frame_id\": \"lamps\", \"meta\": {}, \"stamp\": 1761600000.0}, \"watchdog_timeout\": 10.0}",
+   "pickle": "8dd63b09432061a615e9aabdcd3c286f7eb824d2586eabc9536a740fab49ea1b",
+   "pickle_pair": "04f746d5ba74324d916014b495530e2ac1efd3f4b46d59ec7a4b815af263f926",
+   "repr": "SwitchConfig(watchdog_timeout=10.0, header=Header(stamp=1761600000.0, frame_id='lamps'))",
    "setattr": [
     "FrozenInstanceError",
     "cannot assign to field 'watchdog_timeout'"
    ],
    "signature": "(*, watchdog_timeout: 'float | None' = None, header: 'Header' = <factory>) -> None",
-   "type": "SwitchSettings"
+   "type": "SwitchConfig"
   },
   "header/bool": {
    "arrays": [],
@@ -15647,5 +15649,5 @@
   "python": "3.12",
   "rosbags": "0.11.9"
  },
- "written_by": "robot_msgs 0.32.0"
+ "written_by": "robot_msgs 0.37.0"
 }

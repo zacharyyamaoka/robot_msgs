@@ -13,7 +13,7 @@ from robot_msgs import Msg, load_npz
 from robot_msgs.behavior import BTState
 from robot_msgs.control import ServoState
 from robot_msgs.robot import RobotConfig, RobotState
-from robot_msgs.sensor import CameraSettings, JointState
+from robot_msgs.sensor import CameraConfig, JointState
 
 NEW_TYPES = (BTState, RobotState, RobotConfig)
 NEW = [example for example in EXAMPLES if type(example) in NEW_TYPES]
@@ -113,7 +113,7 @@ def test_loading_a_file_as_the_wrong_type_fails_clearly(tmp_path):
 def test_bundles_of_mixed_types_round_trip_with_their_container(suffix, tmp_path):
     servo = ServoState(name=("j1",), position=[0.5], fault=[0], seq=7)
     step = {"state": robot_state(), "action": servo, "history": [joints(), joints()],
-            "pair": (bt_state(), CameraSettings(gain=3.0))}  # fmt: skip
+            "pair": (bt_state(), CameraConfig(gain=3.0))}  # fmt: skip
     loaded = robot_msgs.load(robot_msgs.save(step, tmp_path / f"step{suffix}"))
     assert type(loaded) is dict and list(loaded) == list(step)
     assert type(loaded["history"]) is list and type(loaded["pair"]) is tuple
@@ -192,18 +192,18 @@ def test_robot_state_reads_by_name_and_updates_by_copy():
     assert moved["joints"].position.tolist() == [0.0, 0.0, 0.0]
     assert state["joints"] == joints()  # the original is untouched
     assert list(state.without("bt").components) == ["joints"]
-    nested = RobotState(components={"cell": state, "camera": CameraSettings(gain=1.0)})
+    nested = RobotState(components={"cell": state, "camera": CameraConfig(gain=1.0)})
     assert nested["cell"]["bt"].tick == 3
     with pytest.raises(KeyError, match="no component 'arm'"):
         state["arm"]
     with pytest.raises(TypeError, match="must be a robot_msgs message"):
         RobotState(components={"bt": {"tick": 3}})
-    config = RobotConfig(components={"camera": CameraSettings(gain=1.0)})
-    assert config.with_components(camera=CameraSettings(gain=2.0))["camera"].gain == 2.0
+    config = RobotConfig(components={"camera": CameraConfig(gain=1.0)})
+    assert config.with_components(camera=CameraConfig(gain=2.0))["camera"].gain == 2.0
 
 
 def test_state_and_config_save_together_as_one_bundle(tmp_path):
-    config = RobotConfig(components={"camera": CameraSettings(exposure_time=0.01)})
+    config = RobotConfig(components={"camera": CameraConfig(exposure_time=0.01)})
     loaded = robot_msgs.load(robot_msgs.save({"config": config, "state": robot_state()},
                                              tmp_path / "arm"))  # fmt: skip
     assert loaded == {"config": config, "state": robot_state()}

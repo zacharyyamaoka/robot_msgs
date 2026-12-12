@@ -611,16 +611,16 @@ def test_imu_round_trip(tmp_path):
 
 
 def test_camera_settings_are_si_and_refuse_nonsense():
-    from robot_msgs.sensor import CameraSettings
+    from robot_msgs.sensor import CameraConfig
 
-    settings = CameraSettings(exposure_time=0.008, frame_rate=50.0, auto_exposure=False)
+    settings = CameraConfig(exposure_time=0.008, frame_rate=50.0, auto_exposure=False)
     assert settings.gain is None and settings.max_exposure_for_frame_rate == pytest.approx(0.02)
     with pytest.raises(ValueError, match="exposure_time"):
-        CameraSettings(exposure_time=0.0)
+        CameraConfig(exposure_time=0.0)
     with pytest.raises(ValueError, match="white_balance"):
-        CameraSettings(white_balance=-1.0)
+        CameraConfig(white_balance=-1.0)
     with pytest.raises(TypeError, match="auto_exposure"):
-        CameraSettings(auto_exposure=1)
+        CameraConfig(auto_exposure=1)
 
 
 # ── RgbdFrame ────────────────────────────────────────────────────────────────
@@ -666,24 +666,24 @@ def test_rgbd_frame_round_trip(tmp_path):
 
 def make_camera_command():
     from robot_msgs.geometry import Pose
-    from robot_msgs.sensor import CameraCommand, CameraSettings
+    from robot_msgs.sensor import CameraCommand, CameraConfig
 
     stamp = Header(1_761_600_000.0, "overhead_optical")
     pose = Pose.from_matrix(np.array([[1.0, 0.0, 0.0, 0.1], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0],
                                       [0.0, 0.0, 0.0, 1.0]]))
     with pytest.warns(DeprecationWarning, match="CameraCommand"):
-        return CameraCommand(settings=CameraSettings(exposure_time=0.004, gain=6.0), pose=pose, header=stamp)
+        return CameraCommand(settings=CameraConfig(exposure_time=0.004, gain=6.0), pose=pose, header=stamp)
 
 
 def test_camera_command_carries_exposure_settings_and_pose():
-    from robot_msgs.sensor import CameraCommand, CameraSettings
+    from robot_msgs.sensor import CameraCommand, CameraConfig
 
     command = make_camera_command()
     assert command.settings.exposure_time == 0.004 and command.settings.gain == 6.0
     assert command.pose.position.x == pytest.approx(0.1)
     with pytest.warns(DeprecationWarning, match="CameraCommand"):
         blank = CameraCommand()
-    assert blank.settings == CameraSettings() and blank.pose is None and blank.header == Header()
+    assert blank.settings == CameraConfig() and blank.pose is None and blank.header == Header()
 
 
 @pytest.mark.parametrize("field, value", [("settings", {"exposure_time": 0.004}), ("pose", np.eye(4))])
@@ -699,13 +699,13 @@ def test_camera_command_round_trip(tmp_path):
 
 
 def test_camera_command_is_deprecated_for_camera_models_two_ports():
-    """robot_models PEP 0013 step 2: a camera model's command is two ports, `CameraSettings` + `pose`, so building one
+    """robot_models PEP 0013 step 2: a camera model's command is two ports, `CameraConfig` + `pose`, so building one
     names them; it still builds (0.34)."""
-    from robot_msgs.sensor import CameraCommand, CameraSettings
+    from robot_msgs.sensor import CameraCommand, CameraConfig
 
     with pytest.warns(DeprecationWarning) as caught:
-        command = CameraCommand(settings=CameraSettings(gain=2.0))
+        command = CameraCommand(settings=CameraConfig(gain=2.0))
     message = str(caught[0].message)
-    assert "CameraCommand is deprecated" in message and "CameraSettings" in message and "pose" in message
+    assert "CameraCommand is deprecated" in message and "CameraConfig" in message and "pose" in message
     assert caught[0].filename == __file__  # points at the caller, not at robot_msgs
     assert command.settings.gain == 2.0 and command.pose is None

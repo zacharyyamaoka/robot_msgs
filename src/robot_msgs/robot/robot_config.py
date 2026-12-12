@@ -14,7 +14,7 @@ from robot_msgs.std.header import default_header
 @dataclass(frozen=True, eq=False, repr=False, kw_only=True)
 class RobotConfig(Components, Msg):
     """Component name → that component's configuration message, e.g.
-    ``RobotConfig(components={"limits": JointLimits(...), "camera": CameraSettings(...)})``.
+    ``RobotConfig(components={"limits": JointLimits(...), "camera": CameraConfig(...)})``.
 
     Same shape and methods as `RobotState`: ``config["camera"]``, ``with_components``, ``without``.
 

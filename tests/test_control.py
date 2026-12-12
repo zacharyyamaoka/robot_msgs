@@ -106,36 +106,36 @@ def test_round_trip_keeps_the_stamps_that_link_command_to_state():
     assert back.latency == pytest.approx(0.004)
 
 
-# ── ServoSettings ────────────────────────────────────────────────────────────
+# ── ServoConfig ────────────────────────────────────────────────────────────
 
 
 def test_servo_settings_are_si_and_refuse_nonsense():
-    from robot_msgs.control import ServoSettings
+    from robot_msgs.control import ServoConfig
 
-    settings = ServoSettings(max_effort=2, watchdog_timeout=0.1)
+    settings = ServoConfig(max_effort=2, watchdog_timeout=0.1)
     assert settings.max_effort == 2.0 and type(settings.max_effort) is float
     assert settings.max_velocity is None
     for name in ("max_effort", "max_velocity", "watchdog_timeout"):
         for bad in (0.0, -1.0, float("nan"), float("inf")):
-            with pytest.raises(ValueError, match=f"ServoSettings.{name} must be finite and > 0"):
-                ServoSettings(**{name: bad})
-        with pytest.raises(TypeError, match=f"ServoSettings.{name} is a number, got a bool"):
-            ServoSettings(**{name: True})
+            with pytest.raises(ValueError, match=f"ServoConfig.{name} must be finite and > 0"):
+                ServoConfig(**{name: bad})
+        with pytest.raises(TypeError, match=f"ServoConfig.{name} is a number, got a bool"):
+            ServoConfig(**{name: True})
 
 
 def test_servo_settings_round_trip_through_json_and_npz(tmp_path):
     import json
 
     from robot_msgs._core import load_npz, save_npz
-    from robot_msgs.control import ServoSettings
+    from robot_msgs.control import ServoConfig
 
-    full = ServoSettings(
+    full = ServoConfig(
         max_effort=2.0, max_velocity=12.5, watchdog_timeout=0.1, header=Header(stamp=5.0, frame_id="hinge")
     )
-    for msg in (full, ServoSettings(), ServoSettings(max_effort=4.0)):
+    for msg in (full, ServoConfig(), ServoConfig(max_effort=4.0)):
         wire = json.loads(json.dumps(to_dict(msg)))
-        assert wire["_type"] == msg.type_name == "control/ServoSettings"
+        assert wire["_type"] == msg.type_name == "control/ServoConfig"
         assert from_dict(wire) == msg
         save_npz(msg, tmp_path / "settings.npz")
         assert load_npz(tmp_path / "settings.npz") == msg
-    assert full != ServoSettings(max_effort=2.0)
+    assert full != ServoConfig(max_effort=2.0)

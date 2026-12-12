@@ -37,7 +37,7 @@ from typing import Any
 
 import numpy as np
 
-from robot_msgs._core import _REGISTRY, Msg, from_dict, to_dict, unknown_policy
+from robot_msgs._core import Msg, from_dict, resolve_type, to_dict, unknown_policy
 
 SUFFIXES = (".json", ".npz")
 _MSG_KEY = "__msg__"  # WHY this name: save_npz already writes it, so its files load here too
@@ -171,7 +171,7 @@ def load_message(
             f"{target} holds a bundle ({tree[_BUNDLE]} of messages), not one message; "
             "read it with robot_msgs.load"
         )
-    found = _REGISTRY.get(tree.get("_type", ""))
+    found = resolve_type(tree.get("_type", ""))
     if found is None:
         raise TypeError(f"{target} names no known message type ({tree.get('_type')!r})")
     if not issubclass(found, cls):

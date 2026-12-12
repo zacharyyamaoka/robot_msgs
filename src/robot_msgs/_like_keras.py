@@ -16,12 +16,17 @@ from typing import Any
 
 def catalogue() -> dict[str, Any]:
     import robot_msgs
-    from robot_msgs._core import Msg, adopt, from_dict, message_types, to_dict
+    from robot_msgs._core import Msg, adopt, deprecated_names, from_dict, message_types, to_dict
+
+    def types() -> dict:
+        # WHY the deprecated names too (0.37, Settings -> Config): a recording or a peer that still says
+        # "sensor/CameraSettings" resolves to the same class as "sensor/CameraConfig" (like_keras.catalogue.lookup)
+        return {**deprecated_names(), **message_types()}
 
     return {
         "name": "robot_msgs",
         "version": robot_msgs.__version__,
-        "types": message_types,
+        "types": types,
         "base": Msg,
         "to_dict": to_dict,
         "from_dict": from_dict,

@@ -1,46 +1,6 @@
-"""CanBusSettings — the knobs a CAN / CAN-FD adapter has for its bus: nominal and data bitrate, FD frames, termination.
+"""Deprecated module path (0.37): CanBusSettings is now CanBusConfig in `robot_msgs.control.can_bus_config`. WHY kept: callers that import the module path keep
+working until every user is swept (Zach, 2026-12-11: "settings are just configuration")."""
 
-ROS has no message for this (ros2_socketcan / ip-link keep them as interface parameters), like ServoSettings. The
-settings of robot_models' ``can_bus`` contract (Pendulum Milestone 1, 2026-12-10), a robot_msgs message so like_keras'
-DataRecorder records a part's ``settings`` / ``configure`` ports.
-"""
+from robot_msgs.control.can_bus_config import CanBusConfig, CanBusSettings
 
-from __future__ import annotations
-
-from dataclasses import dataclass, field
-
-from robot_msgs._core import Msg, set_field
-from robot_msgs.control.can_bus_status import bitrate_or_none
-from robot_msgs.std import Header
-from robot_msgs.std.header import default_header
-
-_BITRATES = ("nominal_bitrate", "data_bitrate")
-_SWITCHES = ("fd", "termination")
-
-
-@dataclass(frozen=True, eq=False, repr=False, kw_only=True)
-class CanBusSettings(Msg):
-    """Settings in effect on one bus from `header.stamp` on. Every field is `None` when not supported (a read) or to
-    leave it as is (a configure).
-
-    - `nominal_bitrate`: bit/s, the arbitration phase (moteus: 1 Mbit/s).
-    - `data_bitrate`: bit/s, the CAN-FD data phase with bitrate switching (moteus: 5 Mbit/s).
-    - `fd`: True = frames go out as CAN-FD.
-    - `termination`: True = the adapter's own 120 ohm terminator is switched in.
-
-    Vendor knobs without a field here ride in `header.meta`.
-    """
-
-    nominal_bitrate: float | None = None
-    data_bitrate: float | None = None
-    fd: bool | None = None
-    termination: bool | None = None
-    header: Header = field(default_factory=default_header)
-
-    def __post_init__(self) -> None:
-        for name in _BITRATES:
-            set_field(self, name, bitrate_or_none("CanBusSettings", name, getattr(self, name)))
-        for name in _SWITCHES:
-            value = getattr(self, name)
-            if value is not None and not isinstance(value, bool):
-                raise TypeError(f"CanBusSettings.{name} is a bool switch, got {type(value).__name__} {value!r}")
+__all__ = ["CanBusConfig", "CanBusSettings"]

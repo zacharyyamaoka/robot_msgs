@@ -1,4 +1,4 @@
-"""CanBusStatus and CanBusSettings (0.31): what a CAN / CAN-FD adapter reports about its bus, and the bus settings it takes.
+"""CanBusStatus and CanBusConfig (0.31): what a CAN / CAN-FD adapter reports about its bus, and the bus settings it takes.
 
 Asked for by robot_models' `can_bus` contract (Pendulum Milestone 1): the mjbots fdcanusb becomes a part read through the
 like_keras component interface like every other part, so its read and settings must be robot_msgs messages (a plain
@@ -8,7 +8,7 @@ dataclass has no wire layout, and like_keras' DataRecorder skips it).
 import pytest
 
 from robot_msgs import from_dict, to_dict
-from robot_msgs.control import CAN_BUS_STATES, CanBusSettings, CanBusStatus, Can, Usb
+from robot_msgs.control import CAN_BUS_STATES, CanBusConfig, CanBusStatus, Can, Usb
 from robot_msgs.std import Header
 
 ADAPTER = Usb(0x0483, 0x5740, serial="272813EF", port_path="7-1")
@@ -62,22 +62,22 @@ def test_bitrates_are_finite_and_positive(value: float) -> None:
     with pytest.raises(ValueError, match="nominal_bitrate"):
         CanBusStatus(nominal_bitrate=value)
     with pytest.raises(ValueError, match="data_bitrate"):
-        CanBusSettings(data_bitrate=value)
+        CanBusConfig(data_bitrate=value)
 
 
 def test_settings_are_bitrates_fd_and_termination_none_unsupported() -> None:
-    settings = CanBusSettings(nominal_bitrate=1_000_000, data_bitrate=5_000_000, fd=True, termination=False)
+    settings = CanBusConfig(nominal_bitrate=1_000_000, data_bitrate=5_000_000, fd=True, termination=False)
     assert settings.nominal_bitrate == 1e6 and isinstance(settings.nominal_bitrate, float)
     assert settings.fd is True and settings.termination is False
     assert from_dict(to_dict(settings)) == settings
-    blank = CanBusSettings()
+    blank = CanBusConfig()
     assert (blank.nominal_bitrate, blank.data_bitrate, blank.fd, blank.termination) == (None, None, None, None)
 
 
 def test_switches_are_bools() -> None:
     with pytest.raises(TypeError, match="fd"):
-        CanBusSettings(fd=1)
+        CanBusConfig(fd=1)
     with pytest.raises(TypeError, match="termination"):
-        CanBusSettings(termination="on")
+        CanBusConfig(termination="on")
     with pytest.raises(TypeError, match="nominal_bitrate"):
-        CanBusSettings(nominal_bitrate=True)
+        CanBusConfig(nominal_bitrate=True)

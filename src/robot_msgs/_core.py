@@ -29,6 +29,30 @@ M = TypeVar("M", bound="Msg")
 
 _REGISTRY: dict[str, type[Msg]] = {}
 
+# WHY a second table (0.37, Zach 2026-12-11: "get rid of settings ... settings are just configuration"): a renamed type's
+# old registry name ("sensor/CameraSettings") still decodes to the new class, so recordings and peers written before the
+# rename keep loading. `message_types()` lists only the current names; `deprecated_names()` holds the old ones.
+# Remove an entry once every user of the old name is swept.
+_ALIASES: dict[str, str] = {}
+
+
+def alias_name(old: str, new: str) -> None:
+    """Make the registry name `old` resolve to the class registered as `new` (a renamed message type)."""
+    _ALIASES[old] = new
+
+
+def resolve_type(name: str) -> type[Msg] | None:
+    """The class behind a registry name, current or deprecated; None when no type has it."""
+    found = _REGISTRY.get(name)
+    if found is None and name in _ALIASES:
+        found = _REGISTRY.get(_ALIASES[name])
+    return found
+
+
+def deprecated_names() -> dict[str, type[Msg]]:
+    """Every deprecated registry name and the class it now resolves to."""
+    return {old: _REGISTRY[new] for old, new in _ALIASES.items() if new in _REGISTRY}
+
 # Arrays this library allocated and froze itself: id(array) -> weak reference to it. Only their
 # views may skip the defensive copy: a caller's own read-only array could be flipped back to
 # writeable by its owner.
@@ -540,7 +564,7 @@ def from_dict(
 def _from_dict(
     data: Mapping[str, Any], cls: type[M] | None, arrays: Mapping[str, np.ndarray] | None
 ) -> M:
-    target = _REGISTRY[data["_type"]] if "_type" in data else cls
+    target = (resolve_type(data["_type"]) or _REGISTRY[data["_type"]]) if "_type" in data else cls
     if target is None:
         raise ValueError("from_dict needs a class or a '_type' key")
     if cls is not None and not issubclass(target, cls):

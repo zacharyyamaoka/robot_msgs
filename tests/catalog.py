@@ -21,9 +21,9 @@ from robot_msgs.compare import (
     estimate_time_offset,
     goal,
 )
-from robot_msgs.control import ServoSettings
+from robot_msgs.control import ServoConfig
 from robot_msgs.control import Block, Can, Cpu, Ethernet, Host, Hwmon, Memory, NetworkInterface, Pci, Serial, Usb
-from robot_msgs.control import CanBusSettings, CanBusStatus, JointPhysics, SwitchCommand, SwitchSettings, SwitchState
+from robot_msgs.control import CanBusConfig, CanBusStatus, JointPhysics, SwitchCommand, SwitchConfig, SwitchState
 from robot_msgs.control import (
     Capture,
     Command,
@@ -121,7 +121,7 @@ from robot_msgs.manipulation import (
     WaypointAction,
 )
 from robot_msgs.robot import ObservedState, RobotConfig, RobotState
-from robot_msgs.sensor import CameraCommand, CameraInfo, CameraSettings, Image, Imu, JointState, PointCloud, RgbdFrame
+from robot_msgs.sensor import CameraCommand, CameraInfo, CameraConfig, Image, Imu, JointState, PointCloud, RgbdFrame
 from robot_msgs.shape import MeshResource, Plane, SolidPrimitive, fit_plane
 from robot_msgs.std import ColorRGBA, DiagnosticRecord, Header, LogRecord, Metrics
 from robot_msgs.trajectory import (
@@ -445,7 +445,7 @@ EXAMPLES = [
         },
         header=HEADER,
     ),
-    RobotConfig(components={"camera": CameraSettings(exposure_time=0.01)}),
+    RobotConfig(components={"camera": CameraConfig(exposure_time=0.01)}),
     ObservedState(
         joints=JointState(name=("j1", "j2"), position=[0.1, -1.2], header=HEADER),
         homed={"j1": True, "j2": False},
@@ -473,9 +473,9 @@ EXAMPLES = [
     CanBusStatus(state="warning", tx_error_count=97, rx_error_count=0, nominal_bitrate=1e6, data_bitrate=5e6,
                  adapter=Usb(0x0483, 0x5740, serial="272813EF", port_path="7-1"),
                  header=Header(1_761_600_000.0, "fdcanusb", meta={"lec": "3", "dlec": "7"})),
-    CanBusSettings(nominal_bitrate=1e6, data_bitrate=5e6, fd=True, termination=True),
+    CanBusConfig(nominal_bitrate=1e6, data_bitrate=5e6, fd=True, termination=True),
     # 0.32: what a camera model is told for its next frame (robot_models' inner camera_model contract)
-    CameraCommand(settings=CameraSettings(exposure_time=0.004, gain=6.0),
+    CameraCommand(settings=CameraConfig(exposure_time=0.004, gain=6.0),
                   pose=Pose(position=Point(0.1, 0.0, 0.5), orientation=Quaternion(0.0, 0.0, 0.0, 1.0)),
                   header=Header(1_761_600_000.0, "overhead_optical")),
     # 0.30: a computer and its own parts
@@ -486,7 +486,7 @@ EXAMPLES = [
     Hwmon("it8689", "fan2"),
     Cpu(0),
     Memory(0),
-    CameraSettings(
+    CameraConfig(
         exposure_time=0.008,
         gain=6.0,
         white_balance=4500.0,
@@ -497,7 +497,7 @@ EXAMPLES = [
         frame_rate=30.0,
         header=Header(stamp=1_761_600_000.0, frame_id="camera_color_optical_frame"),
     ),
-    ServoSettings(
+    ServoConfig(
         max_effort=2.0,
         max_velocity=12.5,
         watchdog_timeout=0.1,
@@ -1103,7 +1103,7 @@ EXAMPLES.append(JointPhysics(inertia_kg_m2=0.02, damping_nm_s_rad=0.05, coulomb_
 # 0.35: robot_drivers' switch outside (a relay-switched light now; vacuum, air valve later). Appended last, as above.
 EXAMPLES.append(SwitchCommand(name=("lamps",), on=True, header=Header(1_761_600_000.0, "hyper_box")))
 EXAMPLES.append(SwitchState(name=("lamps",), on=False, header=Header(1_761_600_000.5, "hyper_box")))
-EXAMPLES.append(SwitchSettings(watchdog_timeout=10.0, header=Header(1_761_600_000.0, "lamps")))
+EXAMPLES.append(SwitchConfig(watchdog_timeout=10.0, header=Header(1_761_600_000.0, "lamps")))
 
 assert OUTCOME.violations, "the catalog's Outcome must carry a Violation to exemplify"
 assert LIMIT_VIOLATIONS, "the catalog's run must leave KIND_LIMITS somewhere to exemplify"
