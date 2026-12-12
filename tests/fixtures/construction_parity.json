@@ -12382,6 +12382,38 @@
    "signature": "(*, header: 'Header', path: 'str', lifecycle: 'str' = 'unconfigured', mode: 'str' = 'initialization', leaf: 'str' = '', activity: 'str' = 'idle', code: 'str' = '', message: 'str' = '') -> None",
    "type": "ComponentStatus"
   },
+  "catalog/213/LifecycleRequest": {
+   "arrays": [],
+   "cdr": "unmapped:TypeError",
+   "delattr": [
+    "FrozenInstanceError",
+    "cannot delete field 'header'"
+   ],
+   "equal_to_deepcopy": true,
+   "equal_to_rebuild": true,
+   "equal_to_round_trip": true,
+   "equal_to_unpickled": true,
+   "fields": [
+    "header",
+    "request_id",
+    "source",
+    "text",
+    "kind",
+    "target",
+    "verb"
+   ],
+   "hash_equal_to_rebuild": true,
+   "json": "{\"_type\": \"std/LifecycleRequest\", \"header\": {\"_type\": \"std/Header\", \"frame_id\": \"\", \"meta\": {}, \"stamp\": 1761600000.0}, \"kind\": \"component\", \"request_id\": \"pick_tree-7\", \"source\": \"pick_tree\", \"target\": \"cell.arm.j2\", \"text\": \"deactivate cell.arm.j2\", \"verb\": \"deactivate\"}",
+   "pickle": "3871f1749fa8d9bae5bf79ea4b00622de9f02739cbcea3596ffcd6311c461957",
+   "pickle_pair": "d41225da189013e992adc4e013c0af7773988519df3b7b1695337c133eb6a8b6",
+   "repr": "LifecycleRequest(header=Header(stamp=1761600000.0, frame_id=''), request_id='pick_tree-7', source='pick_tree', text='deactivate cell.arm.j2', kind='component', target='cell.arm.j2', verb='deactivate')",
+   "setattr": [
+    "FrozenInstanceError",
+    "cannot assign to field 'header'"
+   ],
+   "signature": "(*, header: 'Header', request_id: 'str', source: 'str', text: 'str', kind: 'str' = 'component', target: 'str', verb: 'str') -> None",
+   "type": "LifecycleRequest"
+  },
   "header/bool": {
    "arrays": [],
    "cdr": "0001000001000000000000000100000000",
@@ -15719,9 +15751,9 @@
   }
  },
  "environment": {
-  "numpy": "2.5.4",
+  "numpy": "2.5.5",
   "python": "3.12",
-  "rosbags": "0.11.9"
+  "rosbags": "0.11.11"
  },
- "written_by": "robot_msgs 0.40.0"
+ "written_by": "robot_msgs 0.42.0"
 }

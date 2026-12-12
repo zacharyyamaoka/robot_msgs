@@ -123,7 +123,7 @@ from robot_msgs.manipulation import (
 from robot_msgs.robot import ObservedState, RobotConfig, RobotState
 from robot_msgs.sensor import CameraCommand, CameraInfo, CameraConfig, CompressedImage, Image, Imu, JointState, PointCloud, RgbdFrame
 from robot_msgs.shape import MeshResource, Plane, SolidPrimitive, fit_plane
-from robot_msgs.std import ColorRGBA, ComponentStatus, DiagnosticRecord, Header, LogRecord, Metrics
+from robot_msgs.std import ColorRGBA, ComponentStatus, DiagnosticRecord, Header, LifecycleRequest, LogRecord, Metrics
 from robot_msgs.trajectory import (
     ArmParams,
     GraspParams,
@@ -1111,6 +1111,10 @@ EXAMPLES.append(CompressedImage(data=np.array([0xFF, 0xD8, 0xFF, 0xE0, 0, 16, 0x
 # a component's place in its three-level machine (0.40): active, operational, homing J2
 EXAMPLES.append(ComponentStatus(header=Header(1_761_600_000.0, meta={"joint": "j2"}), path="cell.arm.j2", lifecycle="active",
                                 mode="operational", leaf="ready", activity="running", code="homing.j2", message="homing J2, 3 of 5"))
+
+# a behaviour tree asks for one transition by message (0.42): pause J2 through like_keras A88's verbs
+EXAMPLES.append(LifecycleRequest(header=Header(1_761_600_000.0), request_id="pick_tree-7", source="pick_tree",
+                                 text="deactivate cell.arm.j2", target="cell.arm.j2", verb="deactivate"))
 
 assert OUTCOME.violations, "the catalog's Outcome must carry a Violation to exemplify"
 assert LIMIT_VIOLATIONS, "the catalog's run must leave KIND_LIMITS somewhere to exemplify"

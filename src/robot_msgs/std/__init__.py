@@ -10,7 +10,9 @@ from robot_msgs.std.header import Header
 from robot_msgs.std.color_rgba import ColorRGBA
 from robot_msgs.std.component_status import Activity, ComponentStatus, Lifecycle
 from robot_msgs.std.diagnostic_record import DiagnosticRecord, Mode
+from robot_msgs.std.lifecycle_request import LifecycleKind, LifecycleRequest, LifecycleTransition, ManagerVerb
 from robot_msgs.std.log_record import LogRecord
 from robot_msgs.std.metrics import Metrics
 
-__all__ = ["Activity", "ColorRGBA", "ComponentStatus", "DiagnosticRecord", "Header", "Lifecycle", "LogRecord", "Metrics", "Mode"]
+__all__ = ["Activity", "ColorRGBA", "ComponentStatus", "DiagnosticRecord", "Header", "Lifecycle", "LifecycleKind",
+           "LifecycleRequest", "LifecycleTransition", "LogRecord", "ManagerVerb", "Metrics", "Mode"]
