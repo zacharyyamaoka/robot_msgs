@@ -12414,6 +12414,36 @@
    "signature": "(*, header: 'Header', request_id: 'str', source: 'str', text: 'str', kind: 'str' = 'component', target: 'str', verb: 'str') -> None",
    "type": "LifecycleRequest"
   },
+  "catalog/214/ActivityStatus": {
+   "arrays": [],
+   "cdr": "unmapped:TypeError",
+   "delattr": [
+    "FrozenInstanceError",
+    "cannot delete field 'header'"
+   ],
+   "equal_to_deepcopy": true,
+   "equal_to_rebuild": true,
+   "equal_to_round_trip": true,
+   "equal_to_unpickled": true,
+   "fields": [
+    "header",
+    "path",
+    "activity",
+    "code",
+    "message"
+   ],
+   "hash_equal_to_rebuild": true,
+   "json": "{\"_type\": \"std/ActivityStatus\", \"activity\": \"running\", \"code\": \"homing.j2\", \"header\": {\"_type\": \"std/Header\", \"frame_id\": \"\", \"meta\": {\"joint\": \"j2\"}, \"stamp\": 1761600000.0}, \"message\": \"homing J2, 3 of 5\", \"path\": \"cell.arm.j2\"}",
+   "pickle": "b56f46d29b09ea25bf5d9179c481eb5fff8a252dab7e78a6929e262002a6105b",
+   "pickle_pair": "1e33788672c6b986cf22828846764f4cf71d616c0679a3f9e395384f8fe8404a",
+   "repr": "ActivityStatus(header=Header(stamp=1761600000.0, frame_id='', meta={'joint': 'j2'}), path='cell.arm.j2', activity='running', code='homing.j2', message='homing J2, 3 of 5')",
+   "setattr": [
+    "FrozenInstanceError",
+    "cannot assign to field 'header'"
+   ],
+   "signature": "(*, header: 'Header', path: 'str', activity: 'str' = 'idle', code: 'str' = '', message: 'str' = '') -> None",
+   "type": "ActivityStatus"
+  },
   "header/bool": {
    "arrays": [],
    "cdr": "0001000001000000000000000100000000",
@@ -15751,9 +15781,9 @@
   }
  },
  "environment": {
-  "numpy": "2.5.5",
+  "numpy": "2.5.4",
   "python": "3.12",
-  "rosbags": "0.11.11"
+  "rosbags": "0.11.9"
  },
- "written_by": "robot_msgs 0.42.0"
+ "written_by": "robot_msgs 0.43.0"
 }

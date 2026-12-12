@@ -52,7 +52,13 @@ _LEAF = re.compile(r"[a-z][a-z0-9_]*")
 
 @dataclass(frozen=True, eq=False, repr=False, kw_only=True)
 class ComponentStatus(Msg):
-    """One component's place in its hierarchical state machine, outer to inner.
+    """One component's place in its hierarchical state machine, outer to inner: the value a component HOLDS (0.43).
+
+    Zach, 2026-12-12: "ok lifecycle, mode, activity, dx each get their own port", and then "if each of them fire lazy,
+    than internally we can hold a component status which is just like a type that kinda hodls the current value for
+    each of thoose things... (so no need to depreciate)". A component publishes `lifecycle` and `mode` (one word each)
+    and `activity` (`ActivityStatus`) on their own ports, each when it changes; this is what they add up to, held by
+    the component (robot_components' `RobotComponent.status`) and rebuilt by a viewer from the three streams.
 
     - `lifecycle`: one of `LIFECYCLES` (like_keras's, the deployment drives it).
     - `mode`: one of robot_msgs std ``MODES``, readiness (the component's own SCXML machine, robot_state_machine).
