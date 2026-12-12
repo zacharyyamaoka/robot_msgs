@@ -10,6 +10,7 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import Any
 
 from robot_msgs._core import Msg, set_field
@@ -19,7 +20,18 @@ from robot_msgs.std.header import Header
 LEVELS = ("unknown", "ok", "warn", "error")
 """What a producer may report. STALE is not here: an observer derives it (`stale_after_s`)."""
 
-MODES = ("initialization", "operational", "maintenance", "software_update", "offline")
+class Mode(StrEnum):
+    """Readiness, not severity: io-diagnostics' modes, DroneCAN's names. A str, so ``Mode.OPERATIONAL ==
+    "operational"`` and the wire carries the plain word (0.41: Zach, "you should be using an enum")."""
+
+    INITIALIZATION = "initialization"
+    OPERATIONAL = "operational"
+    MAINTENANCE = "maintenance"
+    SOFTWARE_UPDATE = "software_update"
+    OFFLINE = "offline"
+
+
+MODES = tuple(mode.value for mode in Mode)
 """Readiness, not severity: io-diagnostics' modes, DroneCAN's names."""
 
 # WHY these two numbers (io-diagnostics STALE_FACTOR / STALE_FLOOR_S): 3x is DroneCAN's 1 s period

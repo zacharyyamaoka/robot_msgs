@@ -9,18 +9,40 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from enum import StrEnum
 
 from robot_msgs._core import Msg, set_field
 from robot_msgs.geometry.vector3 import expect_type
-from robot_msgs.std.diagnostic_record import MODES
+from robot_msgs.std.diagnostic_record import MODES, Mode
 from robot_msgs.std.header import Header
 
-LIFECYCLES = ("unconfigured", "inactive", "active", "finalized", "error_processing")
-"""The outer level, what the runtime does TO the component: ROS 2 managed-node states (like_keras A88)."""
+# WHY StrEnum (Zach, 2026-12-12: "isntead of using like a string for "running" I feel you should be using an enum?"):
+# a typo fails at import, an editor completes the names, and a member IS its str, so the wire, recordings and every
+# reader comparing with "running" are unchanged. The message stores the plain word.
 
-ACTIVITIES = ("idle", "running", "succeeded", "failed")
-"""The inner level, what it is doing inside ``operational``: BehaviorTree.CPP's NodeStatus, lower case, so a tree
-leaf that calls a component reads the answer as is. A failed activity (a missed grasp) is not a faulted part."""
+
+class Lifecycle(StrEnum):
+    """The outer level, what the runtime does TO the component: ROS 2 managed-node states (like_keras A88)."""
+
+    UNCONFIGURED = "unconfigured"
+    INACTIVE = "inactive"
+    ACTIVE = "active"
+    FINALIZED = "finalized"
+    ERROR_PROCESSING = "error_processing"
+
+
+class Activity(StrEnum):
+    """The inner level, what it is doing inside ``operational``: BehaviorTree.CPP's NodeStatus, lower case, so a tree
+    leaf that calls a component reads the answer as is. A failed activity (a missed grasp) is not a faulted part."""
+
+    IDLE = "idle"
+    RUNNING = "running"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+
+
+LIFECYCLES = tuple(state.value for state in Lifecycle)
+ACTIVITIES = tuple(state.value for state in Activity)
 
 # the same spelling as a LogRecord event code ("homing.j2", "jtc.collision"), so the event a component logs and the
 # activity it reports are one vocabulary
@@ -60,7 +82,8 @@ class ComponentStatus(Msg):
         expect_type("ComponentStatus.header", self.header, Header)
         set_field(self, "path", str(self.path))
         for name, allowed in (("lifecycle", LIFECYCLES), ("mode", MODES), ("activity", ACTIVITIES)):
-            value = str(getattr(self, name))
+            value = getattr(self, name)
+            value = value.value if isinstance(value, StrEnum) else str(value)
             if value not in allowed:
                 raise ValueError(f"ComponentStatus.{name} must be one of {allowed}, got {value!r}")
             set_field(self, name, value)
@@ -68,7 +91,7 @@ class ComponentStatus(Msg):
         if leaf and not _LEAF.fullmatch(leaf):
             raise ValueError(f"ComponentStatus.leaf {leaf!r} is one snake_case state name, without its mode")
         set_field(self, "leaf", leaf)
-        if self.activity == "running" and self.mode != "operational":
+        if self.activity == Activity.RUNNING and self.mode != Mode.OPERATIONAL:
             raise ValueError(f"ComponentStatus.activity 'running' only lives inside mode 'operational', got {self.mode!r}")
         code = str(self.code)
         if code and not _CODE.fullmatch(code):

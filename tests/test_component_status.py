@@ -54,3 +54,15 @@ def test_round_trips_like_every_message():
 
     status = ComponentStatus(header=Header(1.0), path="j1", lifecycle="inactive", mode="maintenance", leaf="inactive")
     assert from_dict(to_dict(status)) == status
+
+
+def test_the_levels_are_enums_that_are_their_words():
+    """Zach, 2026-12-12: "isntead of using like a string for "running" I feel you should be using an enum?"."""
+    from robot_msgs.std import Activity, Lifecycle, Mode
+
+    status = ComponentStatus(header=Header(1.0), path="j1", lifecycle=Lifecycle.ACTIVE, mode=Mode.OPERATIONAL,
+                             leaf="ready", activity=Activity.RUNNING, code="homing.j2")
+    assert status.activity == Activity.RUNNING == "running", "a member is its word: old readers are unchanged"
+    assert type(status.activity) is str and type(status.mode) is str, "the message stores the plain word"
+    assert status.where == "active / operational.ready / running homing.j2"
+    assert tuple(Activity) == ACTIVITIES and tuple(Lifecycle) == LIFECYCLES and tuple(Mode) == MODES
