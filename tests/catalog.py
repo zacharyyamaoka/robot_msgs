@@ -121,7 +121,7 @@ from robot_msgs.manipulation import (
     WaypointAction,
 )
 from robot_msgs.robot import ObservedState, RobotConfig, RobotState
-from robot_msgs.sensor import CameraCommand, CameraInfo, CameraConfig, Image, Imu, JointState, PointCloud, RgbdFrame
+from robot_msgs.sensor import CameraCommand, CameraInfo, CameraConfig, CompressedImage, Image, Imu, JointState, PointCloud, RgbdFrame
 from robot_msgs.shape import MeshResource, Plane, SolidPrimitive, fit_plane
 from robot_msgs.std import ColorRGBA, DiagnosticRecord, Header, LogRecord, Metrics
 from robot_msgs.trajectory import (
@@ -1104,6 +1104,9 @@ EXAMPLES.append(JointPhysics(inertia_kg_m2=0.02, damping_nm_s_rad=0.05, coulomb_
 EXAMPLES.append(SwitchCommand(name=("lamps",), on=True, header=Header(1_761_600_000.0, "hyper_box")))
 EXAMPLES.append(SwitchState(name=("lamps",), on=False, header=Header(1_761_600_000.5, "hyper_box")))
 EXAMPLES.append(SwitchConfig(watchdog_timeout=10.0, header=Header(1_761_600_000.0, "lamps")))
+# a UVC camera's own MJPEG frame (0.39): a JPEG starts FF D8 and ends FF D9
+EXAMPLES.append(CompressedImage(data=np.array([0xFF, 0xD8, 0xFF, 0xE0, 0, 16, 0x4A, 0x46, 0x49, 0x46, 0xFF, 0xD9], np.uint8),
+                                format="jpeg", header=Header(1_761_600_000.25, "obsbot_optical")))
 
 assert OUTCOME.violations, "the catalog's Outcome must carry a Violation to exemplify"
 assert LIMIT_VIOLATIONS, "the catalog's run must leave KIND_LIMITS somewhere to exemplify"

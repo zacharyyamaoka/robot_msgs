@@ -39,5 +39,6 @@ def catalogue() -> dict[str, Any]:
         # names (uint8 for rgb8, uint16 for 16UC1, float32 for 32FC1) and its (H, W[, C]) shape, neither
         # of which the annotation says; as a plain array it went as flat float64 and Image refused it
         # on the way back (RobotDx's camera page, robot_drivers' D4 rung).
-        "shaped_arrays": [("sensor/Image", "data")],
+        # CompressedImage.data (0.39) is listed for the same reason: its uint8 bytes travel as raw bytes, not float64.
+        "shaped_arrays": [("sensor/Image", "data"), ("sensor/CompressedImage", "data")],
     }

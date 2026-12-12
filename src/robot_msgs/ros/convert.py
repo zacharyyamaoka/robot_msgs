@@ -31,7 +31,7 @@ from robot_msgs.geometry import (
     Wrench,
 )
 from robot_msgs.ros.vision_msgs import definitions as vision_msgs_definitions
-from robot_msgs.sensor import CameraInfo, Image, Imu, JointState, PointCloud
+from robot_msgs.sensor import CameraInfo, CompressedImage, Image, Imu, JointState, PointCloud
 from robot_msgs.sensor.image import IMAGE_ENCODINGS
 from robot_msgs.shape import Mesh, Plane, SolidPrimitive
 from robot_msgs.std import ColorRGBA, Header
@@ -392,6 +392,20 @@ def _image_from_ros(ros: Any) -> Image:
     shape = (height, width) if channels == 1 else (height, width, channels)
     return Image(
         data=array.reshape(shape), encoding=ros.encoding, header=_header_from_ros(ros.header)
+    )
+
+
+@_to(CompressedImage, "sensor_msgs/msg/CompressedImage")
+def _compressed_image_to_ros(image: CompressedImage) -> Any:
+    return _ros("sensor_msgs/msg/CompressedImage")(
+        header=_header_to_ros(image.header), format=image.format, data=np.array(image.data, dtype=np.uint8)
+    )
+
+
+@_from("sensor_msgs/msg/CompressedImage")
+def _compressed_image_from_ros(ros: Any) -> CompressedImage:
+    return CompressedImage(
+        data=np.frombuffer(bytes(ros.data), dtype=np.uint8), format=ros.format, header=_header_from_ros(ros.header)
     )
 
 
