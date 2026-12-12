@@ -61,7 +61,7 @@ MARK = "@@RESULT@@"
 JTC = "robot_controllers.controllers.joint_trajectory:JointTrajectoryController"
 JTC_CPP = "robot_controllers.controllers.joint_trajectory_cpp:JointTrajectoryControllerCpp"
 JTC_AVAILABLE = "robot_controllers.controllers.joint_trajectory_cpp:cpp_available"
-TREE = "robot_bt.cpp_controller:tree_controller"
+TREE = "robot_behaviour_tree.cpp_controller:tree_controller"
 
 # The rows exactly as the contract (section 3) shows them.
 JTC_ROW = f"""
@@ -75,7 +75,7 @@ TREE_ROW = f"""
 [[implementations]]
 python        = "{TREE}"
 cpp_arguments = {{ engine = "cpp", engine_clock_timeout = true }}
-cpp_available = "robot_bt.cpp_controller:cpp_available"
+cpp_available = "robot_behaviour_tree.cpp_controller:cpp_available"
 parity        = "tests/test_cpp_*.py"
 """
 
@@ -525,8 +525,8 @@ TREE_XML = """<?xml version="1.0" encoding="UTF-8"?>
 BT_PROBE = '''
 from pathlib import Path
 from robot_msgs import language as L
-from robot_bt import cpp_controller
-from robot_bt.cpp_controller import LeafSpec, Scripted, tree_controller
+from robot_behaviour_tree import cpp_controller
+from robot_behaviour_tree.cpp_controller import LeafSpec, Scripted, tree_controller
 
 KEY, FOLDER = sys.argv[1], sys.argv[2]
 
@@ -756,8 +756,8 @@ def test_problems_lists_a_row_whose_cpp_available_cannot_be_loaded(tmp_path):
 
 PAIR_PROBE = '''
 from robot_msgs import language as L
-from robot_bt import cpp_controller
-from robot_bt.cpp_controller import (
+from robot_behaviour_tree import cpp_controller
+from robot_behaviour_tree.cpp_controller import (
     CppTreeController, LeafSpec, PythonTreeController, Scripted)
 OUT["available"] = cpp_controller.cpp_available()
 attempt("find", lambda: L.find(sys.argv[1]))
@@ -775,11 +775,11 @@ def test_a_second_real_pair_the_two_tree_controller_classes_read_from_source(tmp
     CppTreeController as a `cpp` row. What the source reader says the C++ class lacks is what
     the built objects show (today: repo and simulator)."""
     checkout = real(ROBOT_BT)
-    python = "robot_bt.cpp_controller:PythonTreeController"
+    python = "robot_behaviour_tree.cpp_controller:PythonTreeController"
     row = f"""
 [[implementations]]
 python = "{python}"
-cpp    = "robot_bt.cpp_controller:CppTreeController"
+cpp    = "robot_behaviour_tree.cpp_controller:CppTreeController"
 parity = "tests/test_cpp_*.py"
 """
     staged = stage(tmp_path / "checkout", checkout, row)
@@ -797,7 +797,7 @@ parity = "tests/test_cpp_*.py"
     if truly_lacks:
         assert (found["target"], found["why"]) == ("", LACKS + ", ".join(truly_lacks))
     else:
-        assert found["target"] == "robot_bt.cpp_controller:CppTreeController"
+        assert found["target"] == "robot_behaviour_tree.cpp_controller:CppTreeController"
 
 
 TABLE_PROBE = '''
@@ -845,7 +845,7 @@ def test_a_function_bound_directly_on_the_real_table_is_recorded_by_its_own_name
 
 LEAF_PROBE = '''
 from robot_msgs import language as L
-from robot_bt.repo import Repo
+from robot_behaviour_tree.repo import Repo
 
 repo = Repo.load(sys.argv[1])
 leaf = repo.leaves["IsHomed"]
@@ -1205,8 +1205,8 @@ def fastest(measure, tries: int = 3) -> float:
 BT2_PROBE = '''
 import base64, copy, dataclasses, pickle
 from robot_msgs import language as L
-from robot_bt import cpp_controller
-from robot_bt.cpp_controller import LeafSpec, Scripted, tree_controller
+from robot_behaviour_tree import cpp_controller
+from robot_behaviour_tree.cpp_controller import LeafSpec, Scripted, tree_controller
 
 KEY, FOLDER = sys.argv[1], sys.argv[2]
 
@@ -1271,7 +1271,7 @@ attempt("as_dict", lambda: dataclasses.asdict(choice))
 FAR_PROBE = '''
 import base64, pickle
 from robot_msgs import language as L
-from robot_bt import cpp_controller
+from robot_behaviour_tree import cpp_controller
 
 KEY, FOLDER, PICKLED, ROW = sys.argv[1], sys.argv[2], sys.argv[3], json.loads(sys.argv[4])
 attempt("row_on_this_side", lambda: L.find(KEY))
@@ -1994,7 +1994,7 @@ def test_r2_every_real_class_and_function_gets_an_answer_from_the_line(tmp_path)
 
 SAME_ANSWERS_PROBE = '''
 from robot_msgs import language as L
-from robot_bt.cpp_controller import tree_controller
+from robot_behaviour_tree.cpp_controller import tree_controller
 from robot_controllers.controllers.joint_trajectory import JointTrajectoryController
 OUT["version"] = list(sys.version_info[:2])
 attempt("jtc", lambda: record(L.Language("cpp").choose("jtc", JointTrajectoryController)))
