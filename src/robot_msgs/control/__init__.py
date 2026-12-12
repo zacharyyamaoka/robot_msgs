@@ -30,7 +30,7 @@ from robot_msgs.control.servo_state import ServoState
 # isort: split
 # WHY after ServoState: servo_command imports ServoState for `from_state`.
 from robot_msgs.control.servo_command import SERVO_MODES, ServoCommand
-from robot_msgs.control.servo_config import ServoConfig
+from robot_msgs.control.servo_config import ServoConfig, ServoSettings  # ServoSettings: kept for driver_moteus (0.39.1)
 
 # isort: split
 # WHY after ServoCommand: joint_path and joint_table filter / map ServoCommand / ServoState.
@@ -61,7 +61,7 @@ from robot_msgs.control.device_address import (
 )
 # WHY after device_address: a CanBusStatus names its adapter by DeviceAddress (0.31).
 from robot_msgs.control.can_bus_status import CAN_BUS_STATES, CanBusStatus
-from robot_msgs.control.can_bus_config import CanBusConfig
+from robot_msgs.control.can_bus_config import CanBusConfig, CanBusSettings  # kept for driver_moteus (0.39.1)
 from robot_msgs.control.joint_physics import JointPhysics  # 0.34: robot_models' joint_model settings
 from robot_msgs.control.switch import SwitchCommand, SwitchConfig, SwitchState  # 0.35: robot_drivers' switch outside
 from robot_msgs.control.hardware_interface import (

@@ -48,3 +48,8 @@ class CanBusConfig(Msg):
 # WHY the old registry name stays (0.38): recordings and MCAP files on disk carry it; that is data, so it decodes to this
 # class for good. The Python alias it had in 0.37 is gone (every user was swept to the new name).
 alias_name("control/CanBusSettings", CanBusConfig.type_name)
+
+# WHY still a Python alias (0.39.1): driver_moteus still imports CanBusSettings (its origin main until its Settings -> Config
+# sweep lands, and the checkout at /home/bam/driver_moteus, a peer's branch), and robot_components' and
+# robot_diagnostics' tests load that checkout's src by path beside this robot_msgs. Drop once driver_moteus is swept.
+CanBusSettings = CanBusConfig

@@ -21,6 +21,9 @@ RENAMES = [
     ("robot_msgs.control", "SwitchSettings", "SwitchConfig", "control"),
     ("robot_msgs.control", "CanBusSettings", "CanBusConfig", "control"),
 ]
+STILL_ALIASED = {"ServoSettings", "CanBusSettings"}
+"""Python aliases kept until driver_moteus is swept (0.39.1); the module paths are gone either way."""
+
 OLD_MODULES = [
     ("robot_msgs.sensor.camera_settings", "CameraSettings", "robot_msgs.sensor.camera_config", "CameraConfig"),
     ("robot_msgs.control.servo_settings", "ServoSettings", "robot_msgs.control.servo_config", "ServoConfig"),
@@ -41,7 +44,10 @@ def test_the_new_name_is_the_class_and_the_old_python_name_is_gone(module, old, 
     cls = _get(module, new)
     assert cls.__name__ == new
     assert cls.type_name == f"{domain}/{new}"
-    assert not hasattr(importlib.import_module(module), old)  # 0.38: the Python alias is gone, the wire name is not
+    if old in STILL_ALIASED:  # 0.39.1: driver_moteus still imports these; the same class, never a second one
+        assert _get(module, old) is cls
+    else:
+        assert not hasattr(importlib.import_module(module), old)  # 0.38: the Python alias is gone, the wire name is not
 
 
 @pytest.mark.parametrize(("module", "old", "new", "domain"), RENAMES, ids=[r[2] for r in RENAMES])
