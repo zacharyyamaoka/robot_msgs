@@ -6,8 +6,8 @@ ArUco camera-calibration track (2026-11-26): its tuner's output, and what every 
 scores must carry.
 
 WHY Config, not Settings (0.37, Zach 2026-12-11): "Can we maybe get rid of settings though? I think settings are just
-configuration." `CameraSettings` stays as a deprecated alias (the same class; the registry name
-"sensor/CameraSettings" still decodes) until every user is swept.
+configuration." The old registry name "sensor/CameraSettings" still decodes (data on disk); the Python name
+`CameraSettings` was a deprecated alias in 0.37 and is gone since 0.38.
 """
 
 from __future__ import annotations
@@ -90,7 +90,6 @@ class CameraConfig(Msg):
         return None if self.frame_rate is None else 1.0 / self.frame_rate
 
 
-# WHY an alias, not a second class (0.37): `isinstance`, registries keyed by class (robot_components' TYPED) and every
-# `from robot_msgs.sensor import CameraSettings` keep working. Remove once every user is swept to CameraConfig.
-CameraSettings = CameraConfig
+# WHY the old registry name stays (0.38): recordings and MCAP files on disk carry it; that is data, so it decodes to this
+# class for good. The Python alias it had in 0.37 is gone (every user was swept to the new name).
 alias_name("sensor/CameraSettings", CameraConfig.type_name)

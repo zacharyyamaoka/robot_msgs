@@ -52,7 +52,6 @@ class ServoConfig(Msg):
         for name in _FIELDS:
             set_field(self, name, _positive_or_none(name, getattr(self, name)))
 
-# WHY an alias (0.37, Settings -> Config, Zach 2026-12-11: "settings are just configuration"): the same class under its
-# old name, and the old registry name still decodes. Remove once every user is swept to ServoConfig.
-ServoSettings = ServoConfig
+# WHY the old registry name stays (0.38): recordings and MCAP files on disk carry it; that is data, so it decodes to this
+# class for good. The Python alias it had in 0.37 is gone (every user was swept to the new name).
 alias_name("control/ServoSettings", ServoConfig.type_name)

@@ -32,7 +32,7 @@ _REGISTRY: dict[str, type[Msg]] = {}
 # WHY a second table (0.37, Zach 2026-12-11: "get rid of settings ... settings are just configuration"): a renamed type's
 # old registry name ("sensor/CameraSettings") still decodes to the new class, so recordings and peers written before the
 # rename keep loading. `message_types()` lists only the current names; `deprecated_names()` holds the old ones.
-# Remove an entry once every user of the old name is swept.
+# Keep every entry: the old names are in recordings and MCAP files on disk (data), even after the Python aliases go (0.38).
 _ALIASES: dict[str, str] = {}
 
 

@@ -90,9 +90,8 @@ class SwitchConfig(Msg):
             raise ValueError(f"SwitchConfig.watchdog_timeout must be finite and >= 0, got {number}")
         set_field(self, "watchdog_timeout", number)
 
-# WHY an alias (0.37, Settings -> Config, Zach 2026-12-11: "settings are just configuration"): the same class under its
-# old name, and the old registry name still decodes. Remove once every user is swept to SwitchConfig.
-SwitchSettings = SwitchConfig
+# WHY the old registry name stays (0.38): recordings and MCAP files on disk carry it; that is data, so it decodes to this
+# class for good. The Python alias it had in 0.37 is gone (every user was swept to the new name).
 alias_name("control/SwitchSettings", SwitchConfig.type_name)
 
 

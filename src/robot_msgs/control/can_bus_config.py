@@ -45,7 +45,6 @@ class CanBusConfig(Msg):
             if value is not None and not isinstance(value, bool):
                 raise TypeError(f"CanBusConfig.{name} is a bool switch, got {type(value).__name__} {value!r}")
 
-# WHY an alias (0.37, Settings -> Config, Zach 2026-12-11: "settings are just configuration"): the same class under its
-# old name, and the old registry name still decodes. Remove once every user is swept to CanBusConfig.
-CanBusSettings = CanBusConfig
+# WHY the old registry name stays (0.38): recordings and MCAP files on disk carry it; that is data, so it decodes to this
+# class for good. The Python alias it had in 0.37 is gone (every user was swept to the new name).
 alias_name("control/CanBusSettings", CanBusConfig.type_name)

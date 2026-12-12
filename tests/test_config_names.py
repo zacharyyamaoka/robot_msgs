@@ -5,8 +5,8 @@ Zach, 2026-12-11: "For robot messages ... right now you've introduced this term 
 settings though? I think settings are just configuration." And on switching a stream: a switched-off stream is a declared
 port that sends nothing; current_config says it is off; set_config turns it back on.
 
-The old names stay as deprecated aliases (the same class object, the old registry name still resolves) until every user
-is swept. Frozen before the build (red until robot_msgs 0.37.0).
+0.37 kept the old Python names as deprecated aliases until every user was swept; 0.38 drops them. The old registry
+names ("sensor/CameraSettings") stay for good: recordings and MCAP files on disk carry them, and that is data.
 """
 
 from __future__ import annotations
@@ -35,11 +35,13 @@ def _get(module: str, name: str):
 
 
 @pytest.mark.parametrize(("module", "old", "new", "domain"), RENAMES, ids=[r[2] for r in RENAMES])
-def test_the_new_name_is_the_class_and_the_old_name_is_the_same_object(module, old, new, domain):
+def test_the_new_name_is_the_class_and_the_old_python_name_is_gone(module, old, new, domain):
+    import importlib
+
     cls = _get(module, new)
     assert cls.__name__ == new
     assert cls.type_name == f"{domain}/{new}"
-    assert _get(module, old) is cls  # an alias, never a second class: isinstance and registries keyed by class still match
+    assert not hasattr(importlib.import_module(module), old)  # 0.38: the Python alias is gone, the wire name is not
 
 
 @pytest.mark.parametrize(("module", "old", "new", "domain"), RENAMES, ids=[r[2] for r in RENAMES])
@@ -70,8 +72,12 @@ def test_message_types_lists_only_the_new_names():
 
 
 @pytest.mark.parametrize(("old_module", "old", "new_module", "new"), OLD_MODULES, ids=[r[3] for r in OLD_MODULES])
-def test_the_old_module_paths_still_import(old_module, old, new_module, new):
-    assert _get(old_module, old) is _get(new_module, new)
+def test_the_old_module_paths_are_gone(old_module, old, new_module, new):
+    import importlib
+
+    assert _get(new_module, new).__name__ == new
+    with pytest.raises(ModuleNotFoundError):
+        importlib.import_module(old_module)
 
 
 def test_a_saved_message_under_the_old_name_loads(tmp_path):
